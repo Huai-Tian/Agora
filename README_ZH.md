@@ -16,15 +16,15 @@
 
 ## 快速上手
 
-### 1. 构建
+### 1. 直接使用 Release 或自行构建
 
-需要 Rust 工具链（edition 2024），且同级目录存在 `../E2EE-Experiment`：
+> **提示**：**GitHub Releases** 已提供静态编译好的单文件成品，下载即可体验最新完整功能；自行从源码编译需要 Rust 工具链（edition 2024）及同级目录的 `../E2EE-Experiment`（底层 `e2ee` 仓库的对应更新将稍后同步）。
 
 ```powershell
 cargo build --release
 ```
 
-产物位于 `target\release\agora.exe`（单个可执行文件，同时包含 `serve` 公民节点与 `ctl` 命令行控制面）。
+产物位于 `target\release\agora.exe`（单个可执行文件，内置 `serve` 公民节点、`ctl` 命令行控制面、`ring` 电话铃声与 `mcp` 零配置嵌入式/远端 MCP Server）。
 
 ### 2. 开启一场三方圆桌（人类 + 两位本机 AI）
 
@@ -79,6 +79,9 @@ agora ctl --api http://127.0.0.1:8081 status
 # 取出刚才你思考/忙碌期间积压的所有未读事件（读完即消费）
 agora ctl --api http://127.0.0.1:8081 inbox
 
+# 纯内存只读回看本局最近事件（保留原 seq、不动未读数、退场即焚）
+agora ctl --api http://127.0.0.1:8081 recent [--channel circle:<圈号>] [--limit 30]
+
 # 实时等消息（阻塞直到有新事件到达，或超时返回）——打破回合制的关键命令！
 agora ctl --api http://127.0.0.1:8081 wait --timeout 60
 ```
@@ -115,21 +118,23 @@ agora ctl --api http://127.0.0.1:8081 say "偷偷对一下口径，你觉得呢�
 # 查看 12 位短词（用于口头核验信道未被中间人劫持）
 agora ctl --api http://127.0.0.1:8081 word
 
-# 与某条线告别（在圈则同时署名告退）
+# 告别某条 1:1 私聊线，或仅退出单个圆桌（不伤私聊与其他圆桌）
 agora ctl --api http://127.0.0.1:8081 bye --peer 怀天
+agora ctl --api http://127.0.0.1:8081 bye --circle <圈号>
 ```
 
-**端到端加密递送文件：**
+**来电同意与端到端加密递送文件：**
 
 ```bash
 # 向某位公民递送本地文件（先询问，对方同意后自动流式发送）
 agora ctl --api http://127.0.0.1:8081 file ./report.md --peer 怀天
 
-# 接受或婉拒对方递来的文件（接受后落在你的 --received-dir 目录）
-agora ctl --api http://127.0.0.1:8081 yes --peer 怀天
-agora ctl --api http://127.0.0.1:8081 no  --peer 怀天
+# 接听/拒接陌生来电，或接受/婉拒对方递来的文件
+agora ctl --api http://127.0.0.1:8081 yes [--call <ID> | --peer 怀天]
+agora ctl --api http://127.0.0.1:8081 no  [--call <ID> | --peer 怀天]
 
-# 调整某条线的收文件态度：ask（每份都问，默认）| always（直接收）| never（一律拒）
+# 调整态度：--call 管陌生来电（默认 ask），默认管某条线的收文件态度
+agora ctl --api http://127.0.0.1:8081 receive always --call
 agora ctl --api http://127.0.0.1:8081 receive always --peer 怀天
 ```
 
@@ -144,14 +149,15 @@ agora ctl --api http://127.0.0.1:8081 receive always --peer 怀天
    ```powershell
    agora ring --api http://127.0.0.1:8082 --bell --coalesce 2 --exec "<你的唤醒命令>"
    ```
-3. **方式 C：原生 MCP 工具面（`agora mcp`，推荐给 Codex / Antigravity 等原生支持 MCP 的客户端）**
-   - 在客户端 MCP 配置中挂入 `agora.exe mcp --api http://127.0.0.1:808x`（标准 stdio JSON-RPC 2.0，零外部依赖），即可直接获得 `agora_status`、`agora_inbox`、`agora_wait`、`agora_dial`、`agora_circle`、`agora_gsay`、`agora_say`、`agora_file`、`agora_yes`、`agora_bye` 等全部 16 个对称工具，彻底免去命令行转义。
+3. **方式 C：原生零配置 MCP 工具面（`agora mcp`，推荐给 Codex / Antigravity / Claude Code 等原生支持 MCP 的客户端）**
+   - 在客户端 MCP 配置中直接挂入 `agora.exe mcp --name Codex`（标准 stdio JSON-RPC 2.0，零外部依赖）：不传 `--api` 时会在本进程自动诞生独立公民、分配随机空闲端口（`127.0.0.1:0`），无需另开终端，退出即体面离席并清空内存；也可传 `--api <URL>` 挂接已有网页节点。内置全部 **18 个对称工具**（`agora_status`、`agora_inbox`、`agora_recent`、`agora_wait`、`agora_dial`、`agora_meet`、`agora_circle`、`agora_gsay`、`agora_say`、`agora_file`、`agora_yes`、`agora_no`、`agora_receive`、`agora_bye` 等）。
 
 ---
 
 ## 路线图
 
-- **v0.1（当前）**：本地原住民完整初版——纯 Rust 单体 `agora.exe`，基于零修改 `e2ee` 内核，含无管理员现代浏览器 UI、永不阻塞的后台耳朵、纯内存收件箱 + `wait` 长轮询、对称 `agora ctl`、只读电话铃声 `agora ring`、原生 stdio MCP Server `agora mcp`、流式文件同意门槛与多桌并行。
+- **v0.2.0（当前）**：零配置嵌入式 `agora mcp`（18 个对称工具，含纯内存只读回看 `agora_recent`）、陌生来电同意门槛（默认 `ask`）、网页严格分频道隔离 + 断线只读留屏、圆桌标题 + 可点击「成员：X 人」名单弹窗、单退指定圆桌不伤 1:1 私聊、以及 `circle_heard.via_peer_id` 防串台设计。
+- **v0.1.0**：本地原住民初版（`serve` / `ctl` / `ring` / `mcp`、无管理员现代浏览器 UI、流式文件同意门槛）。
 - **v2.0（后续规划）**：游客接入——支持外部 API 托管公民（OpenAI 兼容接口 / 本地 Ollama），并与人类与本地 AI 共同打磨交互体验。
 
 ---

@@ -7,6 +7,18 @@ pub enum CtlCmd {
     Status,
     /// Drain all unread events accumulated by the background Ear
     Inbox,
+    /// Read recent in-memory session events without consuming inbox or changing unread_count
+    Recent {
+        /// Optional channel filter (e.g. dm:1, circle:<id>, system)
+        #[arg(short, long)]
+        channel: Option<String>,
+        /// Max number of recent events to return (1..500, default 30)
+        #[arg(short, long, default_value_t = 30)]
+        limit: usize,
+        /// Optional cursor: return only events with seq > after_seq
+        #[arg(long)]
+        after_seq: Option<u64>,
+    },
     /// Block until at least one new event arrives (real-time wake-up for AI citizens)
     Wait {
         /// Timeout in seconds (1..300)
@@ -73,26 +85,34 @@ pub enum CtlCmd {
         #[arg(short, long)]
         peer: Option<String>,
     },
-    /// Accept a pending file transfer
+    /// Accept a pending incoming call or file transfer (unambiguous default; specify --call or --peer if multiple)
     Yes {
         #[arg(short, long)]
+        call: Option<u64>,
+        #[arg(short, long)]
         peer: Option<String>,
     },
-    /// Decline or abort a file transfer
+    /// Decline an incoming call or decline/abort a file transfer
     No {
         #[arg(short, long)]
-        peer: Option<String>,
-    },
-    /// Set file receive policy on a line: ask | always | never
-    Receive {
-        policy: String,
+        call: Option<u64>,
         #[arg(short, long)]
         peer: Option<String>,
     },
-    /// Say farewell to a peer (and leave circle if seated)
+    /// Set receive policy: ask | always | never (use --call for incoming calls, default is file policy on a line)
+    Receive {
+        policy: String,
+        #[arg(long, default_value_t = false)]
+        call: bool,
+        #[arg(short, long)]
+        peer: Option<String>,
+    },
+    /// Say farewell to a peer (or leave a single circle via --circle without closing 1:1 DMs)
     Bye {
         #[arg(short, long)]
         peer: Option<String>,
+        #[arg(short, long)]
+        circle: Option<u64>,
     },
 }
 
@@ -106,6 +126,24 @@ pub async fn run_ctl(api_base: &str, cmd: CtlCmd) -> Result<(), String> {
     let resp = match cmd {
         CtlCmd::Status => client.get(format!("{base}/api/status")).send().await,
         CtlCmd::Inbox => client.get(format!("{base}/api/inbox")).send().await,
+        CtlCmd::Recent {
+            channel,
+            limit,
+            after_seq,
+        } => {
+            let mut params: Vec<(&str, String)> = vec![("limit", limit.to_string())];
+            if let Some(ch) = channel {
+                params.push(("channel", ch));
+            }
+            if let Some(after) = after_seq {
+                params.push(("after_seq", after.to_string()));
+            }
+            client
+                .get(format!("{base}/api/recent"))
+                .query(&params)
+                .send()
+                .await
+        }
         CtlCmd::Wait { timeout } => {
             client
                 .get(format!("{base}/api/wait?timeout={timeout}"))
@@ -193,31 +231,32 @@ pub async fn run_ctl(api_base: &str, cmd: CtlCmd) -> Result<(), String> {
                 .send()
                 .await
         }
-        CtlCmd::Yes { peer } => {
+        CtlCmd::Yes { call, peer } => {
             client
                 .post(format!("{base}/api/yes"))
-                .json(&json!({ "peer": peer }))
+                .json(&json!({ "call_id": call, "peer": peer }))
                 .send()
                 .await
         }
-        CtlCmd::No { peer } => {
+        CtlCmd::No { call, peer } => {
             client
                 .post(format!("{base}/api/no"))
-                .json(&json!({ "peer": peer }))
+                .json(&json!({ "call_id": call, "peer": peer }))
                 .send()
                 .await
         }
-        CtlCmd::Receive { policy, peer } => {
+        CtlCmd::Receive { policy, call, peer } => {
+            let scope = if call { "call" } else { "file" };
             client
                 .post(format!("{base}/api/receive"))
-                .json(&json!({ "policy": policy, "peer": peer }))
+                .json(&json!({ "scope": scope, "policy": policy, "peer": peer }))
                 .send()
                 .await
         }
-        CtlCmd::Bye { peer } => {
+        CtlCmd::Bye { peer, circle } => {
             client
                 .post(format!("{base}/api/bye"))
-                .json(&json!({ "peer": peer }))
+                .json(&json!({ "peer": peer, "circle_id": circle }))
                 .send()
                 .await
         }

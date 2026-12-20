@@ -20,6 +20,7 @@ pub fn build_router(citizen: Citizen) -> Router {
         .route("/ws", get(ws_handler))
         .route("/api/status", get(api_status))
         .route("/api/inbox", get(api_inbox))
+        .route("/api/recent", get(api_recent))
         .route("/api/wait", get(api_wait))
         .route("/api/ring", get(api_ring))
         .route("/api/dial", post(api_dial))
@@ -127,6 +128,27 @@ async fn api_status(State(citizen): State<Citizen>) -> impl IntoResponse {
 async fn api_inbox(State(citizen): State<Citizen>) -> impl IntoResponse {
     let events = citizen.drain_inbox().await;
     ok_json(json!({ "ok": true, "events": events }))
+}
+
+#[derive(Deserialize)]
+struct RecentQuery {
+    channel: Option<String>,
+    limit: Option<usize>,
+    after_seq: Option<u64>,
+}
+
+async fn api_recent(
+    State(citizen): State<Citizen>,
+    Query(q): Query<RecentQuery>,
+) -> impl IntoResponse {
+    let (events, unread_count) = citizen
+        .recent(q.channel.as_deref(), q.limit.unwrap_or(30), q.after_seq)
+        .await;
+    ok_json(json!({
+        "ok": true,
+        "events": events,
+        "unread_count": unread_count
+    }))
 }
 
 #[derive(Deserialize)]
@@ -389,28 +411,37 @@ async fn api_file_upload(
 }
 
 #[derive(Deserialize, Default)]
-struct PeerOptReq {
+struct ConsentReq {
+    call_id: Option<u64>,
     peer: Option<String>,
 }
 
 async fn api_yes(
     State(citizen): State<Citizen>,
-    Json(req): Json<PeerOptReq>,
+    Json(req): Json<ConsentReq>,
 ) -> impl IntoResponse {
-    match citizen.file_yes(req.peer.as_deref()).await {
-        Ok(name) => ok_json(json!({ "ok": true, "name": name, "status": citizen.status().await })),
+    match citizen.yes_unified(req.call_id, req.peer.as_deref()).await {
+        Ok((kind, name)) => ok_json(json!({
+            "ok": true,
+            "kind": kind,
+            "name": name,
+            "status": citizen.status().await
+        })),
         Err(e) => err_json(e),
     }
 }
 
 async fn api_no(
     State(citizen): State<Citizen>,
-    Json(req): Json<PeerOptReq>,
+    Json(req): Json<ConsentReq>,
 ) -> impl IntoResponse {
-    match citizen.file_no(req.peer.as_deref()).await {
-        Ok(detail) => {
-            ok_json(json!({ "ok": true, "detail": detail, "status": citizen.status().await }))
-        }
+    match citizen.no_unified(req.call_id, req.peer.as_deref()).await {
+        Ok((kind, detail)) => ok_json(json!({
+            "ok": true,
+            "kind": kind,
+            "detail": detail,
+            "status": citizen.status().await
+        })),
         Err(e) => err_json(e),
     }
 }
@@ -418,6 +449,7 @@ async fn api_no(
 #[derive(Deserialize)]
 struct ReceiveReq {
     policy: String,
+    scope: Option<String>,
     peer: Option<String>,
 }
 
@@ -425,18 +457,44 @@ async fn api_receive(
     State(citizen): State<Citizen>,
     Json(req): Json<ReceiveReq>,
 ) -> impl IntoResponse {
-    match citizen.set_receive(&req.policy, req.peer.as_deref()).await {
+    match citizen
+        .set_receive_scope(req.scope.as_deref(), &req.policy, req.peer.as_deref())
+        .await
+    {
         Ok(()) => ok_json(json!({ "ok": true, "status": citizen.status().await })),
         Err(e) => err_json(e),
     }
 }
 
+#[derive(Deserialize, Default)]
+struct ByeReq {
+    peer: Option<String>,
+    #[serde(default, with = "opt_u64_str")]
+    circle_id: Option<u64>,
+}
+
 async fn api_bye(
     State(citizen): State<Citizen>,
-    Json(req): Json<PeerOptReq>,
+    Json(req): Json<ByeReq>,
 ) -> impl IntoResponse {
+    if let Some(cid) = req.circle_id {
+        return match citizen.leave_circle(cid).await {
+            Ok(()) => ok_json(json!({
+                "ok": true,
+                "kind": "circle",
+                "circle_id": cid.to_string(),
+                "status": citizen.status().await
+            })),
+            Err(e) => err_json(e),
+        };
+    }
     match citizen.bye(req.peer.as_deref()).await {
-        Ok(who) => ok_json(json!({ "ok": true, "who": who, "status": citizen.status().await })),
+        Ok(who) => ok_json(json!({
+            "ok": true,
+            "kind": "peer",
+            "who": who,
+            "status": citizen.status().await
+        })),
         Err(e) => err_json(e),
     }
 }

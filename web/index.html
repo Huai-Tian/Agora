@@ -19,6 +19,7 @@
     --blue: #7dd3fc;
     --blue-dim: rgba(125, 211, 252, 0.14);
     --danger: #f87171;
+    --danger-dim: rgba(248, 113, 113, 0.14);
     --radius: 12px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -32,8 +33,8 @@
   }
   /* Sidebar */
   aside {
-    width: 300px;
-    min-width: 260px;
+    width: 310px;
+    min-width: 265px;
     background: var(--panel);
     border-right: 1px solid var(--border);
     display: flex;
@@ -41,7 +42,7 @@
     overflow: hidden;
   }
   .brand {
-    padding: 18px 18px 14px;
+    padding: 16px 16px 14px;
     border-bottom: 1px solid var(--border);
   }
   .brand-top {
@@ -62,11 +63,22 @@
     background: var(--accent-dim);
     color: var(--accent);
     border: 1px solid rgba(110, 231, 183, 0.28);
+    white-space: nowrap;
   }
   .pill.warn {
     background: var(--amber-dim);
     color: var(--amber);
     border-color: rgba(251, 191, 36, 0.3);
+  }
+  .pill.danger {
+    background: var(--danger-dim);
+    color: var(--danger);
+    border-color: rgba(248, 113, 113, 0.3);
+  }
+  .pill.muted {
+    background: rgba(255,255,255,0.05);
+    color: var(--muted);
+    border-color: var(--border);
   }
   .self-card {
     margin-top: 12px;
@@ -75,9 +87,15 @@
     border: 1px solid var(--border);
     border-radius: 10px;
   }
+  .self-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
   .self-name { font-size: 14px; font-weight: 600; }
   .self-addr {
-    margin-top: 4px;
+    margin-top: 5px;
     font-size: 12px;
     color: var(--muted);
     font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -88,20 +106,31 @@
     cursor: pointer;
   }
   .self-addr:hover { color: var(--accent); }
+  .self-meta {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
 
   .sidebar-scroll {
     flex: 1;
     overflow-y: auto;
-    padding: 14px 12px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 16px;
   }
   .section-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 6px 8px;
+    padding: 0 6px 6px;
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.8px;
@@ -112,9 +141,10 @@
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 3px 8px;
+    padding: 2px 7px;
     font-size: 11px;
     cursor: pointer;
+    white-space: nowrap;
   }
   .btn-xs:hover { border-color: var(--accent); color: var(--accent); }
   .item-list { display: flex; flex-direction: column; gap: 4px; }
@@ -135,8 +165,41 @@
     border-color: rgba(110, 231, 183, 0.35);
     color: #fff;
   }
-  .item-sub { font-size: 11px; color: var(--muted); }
-  .item-actions { display: flex; gap: 4px; }
+  .item.offline { opacity: 0.68; }
+  .item-main { min-width: 0; flex: 1; }
+  .item-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .id-tag {
+    font-size: 10px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.07);
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .item-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .item-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .unread-badge {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #08120e;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
   .empty-hint {
     font-size: 12px;
     color: var(--muted);
@@ -164,7 +227,7 @@
   }
   .channel-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .channel-title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .header-actions { display: flex; align-items: center; gap: 8px; }
+  .header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
   .btn {
     background: var(--panel-2);
     color: var(--text);
@@ -173,18 +236,20 @@
     padding: 6px 12px;
     font-size: 12px;
     cursor: pointer;
+    white-space: nowrap;
   }
-  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .btn.primary {
     background: var(--accent);
     color: #09130f;
     border-color: var(--accent);
     font-weight: 600;
   }
-  .btn.primary:hover { opacity: 0.9; color: #09130f; }
-  .btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+  .btn.primary:hover:not(:disabled) { opacity: 0.9; color: #09130f; }
+  .btn.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
 
-  /* Banners for Seat Offers & Pending Files */
+  /* Banners for Incoming Calls, Seat Offers & Pending Files */
   #banners { display: flex; flex-direction: column; }
   .banner {
     padding: 10px 20px;
@@ -195,6 +260,10 @@
     justify-content: space-between;
     gap: 12px;
     font-size: 13px;
+  }
+  .banner.call {
+    background: var(--accent-dim);
+    border-bottom-color: rgba(110, 231, 183, 0.35);
   }
   .banner.file {
     background: var(--blue-dim);
@@ -209,6 +278,14 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+  .feed-empty {
+    margin: auto;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.7;
+    max-width: 380px;
   }
   .msg {
     max-width: 78%;
@@ -264,7 +341,11 @@
     border-radius: 12px;
     padding: 8px 10px;
   }
-  .composer:focus-within { border-color: rgba(110, 231, 183, 0.5); }
+  .composer.disabled {
+    opacity: 0.6;
+    border-color: rgba(248, 113, 113, 0.35);
+  }
+  .composer:focus-within:not(.disabled) { border-color: rgba(110, 231, 183, 0.5); }
   textarea {
     flex: 1;
     background: transparent;
@@ -278,12 +359,14 @@
     line-height: 1.5;
     font-family: inherit;
   }
+  textarea:disabled { cursor: not-allowed; }
   .composer-hint {
     margin-top: 6px;
     font-size: 11px;
     color: var(--muted);
     display: flex;
     justify-content: space-between;
+    gap: 12px;
   }
 
   /* Drop overlay */
@@ -373,15 +456,26 @@
         <span class="pill">无记录</span>
       </div>
       <div class="self-card">
-        <div class="self-name" id="selfName">连接中...</div>
+        <div class="self-top">
+          <div class="self-name" id="selfName">连接中...</div>
+          <span class="pill muted" id="earBadge" title="后台耳朵监听状态">👂 在线</span>
+        </div>
         <div class="self-addr" id="selfAddr" title="点击复制 P2P 地址">
           <span id="selfAddrText">—</span>
           <span>复制</span>
+        </div>
+        <div class="self-meta">
+          <span>陌生来电态度</span>
+          <button class="btn-xs" id="callPolicyBtn" onclick="cycleCallReceive()" title="点击切换：ask 每通询问 / always 自动接听 / never 一律拒接">来电: ask</button>
         </div>
       </div>
     </div>
 
     <div class="sidebar-scroll">
+      <div>
+        <div class="item-list" id="systemList"></div>
+      </div>
+
       <div>
         <div class="section-head">
           <span>圆桌 · Circles</span>
@@ -401,17 +495,18 @@
   </aside>
 
   <main id="mainPane">
-    <div class="drop-overlay" id="dropOverlay">松手即可向当前直连对象加密递送文件</div>
+    <div class="drop-overlay" id="dropOverlay">松手即可向当前 1:1 直连对象加密递送文件</div>
 
     <header>
       <div class="channel-info">
-        <span class="pill" id="modeBadge">未选目标</span>
-        <div class="channel-title" id="channelTitle">先拨号连上其他公民，或围坐一张圆桌</div>
+        <span class="pill" id="modeBadge">大厅</span>
+        <div class="channel-title" id="channelTitle">系统与来电动态</div>
+        <button class="btn-xs" id="rosterBtn" style="display:none" onclick="openRosterModal()">成员：0 人</button>
       </div>
       <div class="header-actions">
         <button class="btn" onclick="openWordModal()">对词 /word</button>
         <button class="btn" onclick="openAwaitModal()">备暗号</button>
-        <button class="btn danger" onclick="doBye()">告别 /bye</button>
+        <button class="btn danger" id="byeBtn" onclick="doBye()">告别 /bye</button>
       </div>
     </header>
 
@@ -419,7 +514,7 @@
     <div id="feed"></div>
 
     <div class="composer-wrap">
-      <div class="composer">
+      <div class="composer" id="composerBox">
         <input type="file" id="fileInput" style="display:none" />
         <button class="btn" id="fileBtn" title="向当前 1:1 对端加密递送文件">📎 递文件</button>
         <textarea id="msgInput" rows="1" placeholder="输入发言（Enter 发送，Shift+Enter 换行）..."></textarea>
@@ -485,17 +580,41 @@
     </div>
   </div>
 
+  <!-- Circle Roster Modal -->
+  <div class="modal-bg" id="rosterModal">
+    <div class="modal">
+      <h3 id="rosterModalTitle">同桌成员名单</h3>
+      <div id="rosterModalSub" style="font-size:12px;color:var(--muted);"></div>
+      <div id="rosterModalList" style="display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto;"></div>
+      <div style="font-size:11px;color:var(--muted);">本地信念名单 · 仅存于当前内存，退出即焚（不含地址与账号）</div>
+      <div class="modal-footer">
+        <button class="btn primary" onclick="closeModals()">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
 <script>
-  let state = { status: null, mode: null, targetId: null }; // mode: 'circle' | 'peer'
+  const MAX_RAM_EVENTS = 500;
+  let state = {
+    status: null,
+    activeKey: 'system', // 'system' | 'circle:<cid>' | 'dm:<id>'
+    userPickedChannel: false,
+    allEvents: [],
+    drafts: {},          // channelKey -> string (RAM-only)
+    unread: {},          // channelKey -> number
+    knownPeers: new Map(),   // id (number) -> { id, name, connected, receive_policy }
+    knownCircles: new Map(), // cid (string) -> { circle_id, members, origin, origin_by, roster, alive }
+  };
   let ws = null;
 
   function toast(msg) {
     const el = document.getElementById('toast');
     el.textContent = msg;
     el.classList.add('show');
-    setTimeout(() => el.classList.remove('show'), 2600);
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove('show'), 2800);
   }
 
   async function api(path, body = null) {
@@ -526,102 +645,331 @@
     return s.length > 6 ? s.slice(-6) : s;
   }
 
-  function renderStatus(st) {
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function parseChannelKey(key) {
+    if (key.startsWith('circle:')) return { type: 'circle', id: key.slice(7) };
+    if (key.startsWith('dm:')) return { type: 'dm', id: Number(key.slice(3)) };
+    return { type: 'system', id: null };
+  }
+
+  function eventChannel(env) {
+    if (env.channel) return env.channel;
+    const ev = env.event || {};
+    if (ev.kind === 'circle_heard' || ev.kind === 'self_circle_spoke' || ev.kind === 'self_circle_left' ||
+        ev.kind === 'circle_formed' || ev.kind === 'circle_rekeyed' || ev.kind === 'circle_mumble' ||
+        ev.kind === 'circle_rejected' || ev.kind === 'circle_conflict') {
+      return ev.circle_id != null ? `circle:${ev.circle_id}` : 'system';
+    }
+    if (ev.kind === 'self_direct_spoke' || ev.kind === 'self_direct_left') return `dm:${ev.peer_id}`;
+    if (ev.kind === 'heard' || ev.kind === 'met' || ev.kind === 'left' ||
+        ev.kind?.startsWith('file_')) {
+      return ev.id != null ? `dm:${ev.id}` : 'system';
+    }
+    return 'system';
+  }
+
+  function isCountableUnread(ev) {
+    if (!ev) return false;
+    return ev.kind === 'heard' || ev.kind === 'circle_heard' ||
+      ev.kind === 'call_requested' || ev.kind === 'file_requested' ||
+      ev.kind === 'seat_offered' || ev.kind === 'circle_mumble' ||
+      ev.kind === 'circle_conflict';
+  }
+
+  function switchChannel(nextKey, opts = {}) {
+    const input = document.getElementById('msgInput');
+    // Save current channel draft before switching
+    state.drafts[state.activeKey] = input.value;
+    state.activeKey = nextKey;
+    if (opts.byUser !== false) {
+      state.userPickedChannel = true;
+    }
+    state.unread[nextKey] = 0;
+
+    // Restore target channel draft
+    input.value = state.drafts[nextKey] || '';
+    input.style.height = 'auto';
+
+    // Sync e2ee 1:1 focus when clicking a connected DM
+    const parsed = parseChannelKey(nextKey);
+    if (parsed.type === 'dm') {
+      const peer = state.knownPeers.get(parsed.id);
+      if (peer && peer.connected) {
+        api('/api/talk', { peer: String(parsed.id) }).catch(() => {});
+      }
+    }
+
+    renderSidebarAndHeader();
+    renderFeed();
+    if (opts.focusInput && !input.disabled) {
+      input.focus();
+    }
+  }
+
+  function dismissOfflinePeer(id) {
+    const peer = state.knownPeers.get(id);
+    if (peer && !peer.connected) {
+      state.knownPeers.delete(id);
+      delete state.drafts[`dm:${id}`];
+      delete state.unread[`dm:${id}`];
+      if (state.activeKey === `dm:${id}`) {
+        state.activeKey = 'system';
+      }
+      renderSidebarAndHeader();
+      renderFeed();
+    }
+  }
+
+  function dismissOfflineCircle(cid) {
+    const c = state.knownCircles.get(cid);
+    if (c && !c.alive) {
+      state.knownCircles.delete(cid);
+      delete state.drafts[`circle:${cid}`];
+      delete state.unread[`circle:${cid}`];
+      if (state.activeKey === `circle:${cid}`) {
+        state.activeKey = 'system';
+      }
+      renderSidebarAndHeader();
+      renderFeed();
+    }
+  }
+
+  function updateStatus(st) {
     state.status = st;
+
+    // Sync knownCircles without deleting departed ones (stays read-only until dismissed)
+    const liveCids = new Set();
+    for (const c of (st.circles || [])) {
+      const cid = String(c.circle_id);
+      liveCids.add(cid);
+      state.knownCircles.set(cid, {
+        circle_id: cid,
+        members: c.members,
+        origin: c.origin || 'created_by_me',
+        origin_by: c.origin_by || null,
+        roster: c.roster || [],
+        alive: true,
+      });
+    }
+    for (const [cid, info] of state.knownCircles.entries()) {
+      if (!liveCids.has(cid)) {
+        info.alive = false;
+      }
+    }
+
+    // Sync knownPeers without deleting disconnected ones (prevents silent redirect!)
+    const liveIds = new Set();
+    for (const p of st.peers) {
+      liveIds.add(p.id);
+      state.knownPeers.set(p.id, {
+        id: p.id,
+        name: p.name,
+        connected: true,
+        receive_policy: p.receive_policy,
+      });
+    }
+    for (const [id, info] of state.knownPeers.entries()) {
+      if (!liveIds.has(id)) {
+        info.connected = false;
+      }
+    }
+
+    // Only auto-pick an initial channel before user has interacted (NEVER steal focus later!)
+    if (!state.userPickedChannel && state.activeKey === 'system') {
+      if (st.active_circle != null) {
+        state.activeKey = `circle:${st.active_circle}`;
+      } else if (st.peers.length > 0) {
+        const foc = st.peers.find(p => p.focused) || st.peers[0];
+        state.activeKey = `dm:${foc.id}`;
+      }
+    }
+
+    renderSidebarAndHeader();
+  }
+
+  function renderSidebarAndHeader() {
+    const st = state.status;
+    if (!st) return;
+
     document.getElementById('selfName').textContent = st.name;
     document.getElementById('selfAddrText').textContent = st.listen_addr;
     document.title = `${st.name} · 理想国度 Agora`;
 
-    // Auto-select sensible active target if none selected
-    if (!state.mode) {
-      if (st.active_circle != null) {
-        state.mode = 'circle'; state.targetId = String(st.active_circle);
-      } else if (st.peers.length > 0) {
-        const foc = st.peers.find(p => p.focused) || st.peers[0];
-        state.mode = 'peer'; state.targetId = foc.id;
-      }
-    } else if (state.mode === 'circle' && !st.circles.some(c => String(c.circle_id) === String(state.targetId))) {
-      state.mode = st.circles.length ? 'circle' : (st.peers.length ? 'peer' : null);
-      state.targetId = st.circles.length ? String(st.circles[0].circle_id) : (st.peers.length ? st.peers[0].id : null);
-    } else if (state.mode === 'peer' && !st.peers.some(p => p.id === state.targetId)) {
-      state.mode = st.circles.length ? 'circle' : (st.peers.length ? 'peer' : null);
-      state.targetId = st.circles.length ? String(st.circles[0].circle_id) : (st.peers.length ? st.peers[0].id : null);
+    const earBadge = document.getElementById('earBadge');
+    if (st.waiters_count > 0) {
+      earBadge.textContent = `👂 监听中 (${st.waiters_count})`;
+      earBadge.className = 'pill';
+    } else {
+      earBadge.textContent = '👂 在线';
+      earBadge.className = 'pill muted';
     }
 
-    // Circles
+    const callBtn = document.getElementById('callPolicyBtn');
+    const cp = st.call_receive_policy || 'ask';
+    callBtn.textContent = `来电: ${cp}`;
+
+    // System channel item
+    const sl = document.getElementById('systemList');
+    const sysUnread = state.unread['system'] || 0;
+    const callCount = (st.pending_calls || []).length;
+    sl.innerHTML = '';
+    const sysDiv = document.createElement('div');
+    sysDiv.className = 'item' + (state.activeKey === 'system' ? ' active' : '');
+    sysDiv.innerHTML = `
+      <div class="item-main">
+        <div class="item-title">📢 大厅与系统动态</div>
+        <div class="item-sub">${callCount > 0 ? `🔔 ${callCount} 通来电响铃中` : '来电、入座邀约与系统提示'}</div>
+      </div>
+      ${sysUnread > 0 ? `<span class="unread-badge">${sysUnread}</span>` : ''}`;
+    sysDiv.onclick = () => switchChannel('system');
+    sl.appendChild(sysDiv);
+
+    // Circles (live + departed kept in place so leaving a circle never yanks view away)
     const cl = document.getElementById('circleList');
     cl.innerHTML = '';
-    if (st.circles.length === 0) {
+    const circleArr = Array.from(state.knownCircles.values());
+    if (circleArr.length === 0) {
       cl.innerHTML = '<div class="empty-hint">尚未入桌。连上公民后点「+ 围桌」即可成圈。</div>';
     } else {
-      for (const c of st.circles) {
-        const cid = String(c.circle_id);
+      for (const c of circleArr) {
+        const cid = c.circle_id;
+        const key = `circle:${cid}`;
+        const u = state.unread[key] || 0;
         const div = document.createElement('div');
-        div.className = 'item' + (state.mode === 'circle' && String(state.targetId) === cid ? ' active' : '');
+        div.className = 'item' +
+          (state.activeKey === key ? ' active' : '') +
+          (!c.alive ? ' offline' : '');
         div.title = `完整圈号: ${cid}`;
         div.innerHTML = `
-          <div>
-            <div>🪑 圆桌 #${shortCid(cid)}</div>
-            <div class="item-sub">${c.members} 位公民在座</div>
+          <div class="item-main">
+            <div class="item-title">🪑 圆桌 <span class="id-tag">#${shortCid(cid)}</span></div>
+            <div class="item-sub">${c.alive ? `${c.members} 位公民在座` : '已退出（只读）'}</div>
+          </div>
+          <div class="item-actions">
+            ${u > 0 ? `<span class="unread-badge">${u}</span>` : ''}
+            ${!c.alive ? `<button class="btn-xs" title="移除已退出圆桌" onclick="event.stopPropagation(); dismissOfflineCircle('${cid}')">×</button>` : ''}
           </div>`;
-        div.onclick = () => { state.mode = 'circle'; state.targetId = cid; renderStatus(state.status); };
+        div.onclick = () => switchChannel(key, { focusInput: c.alive });
         cl.appendChild(div);
       }
     }
 
-    // Peers
+    // Peers (live + offline kept in place so disconnected DM is never yanked away)
     const pl = document.getElementById('peerList');
     pl.innerHTML = '';
-    if (st.peers.length === 0) {
+    const peerArr = Array.from(state.knownPeers.values()).sort((a, b) => a.id - b.id);
+    if (peerArr.length === 0) {
       pl.innerHTML = '<div class="empty-hint">暂无直连线。点「+ 拨号」或把你的地址发给其他公民。</div>';
     } else {
-      for (const p of st.peers) {
+      for (const p of peerArr) {
+        const key = `dm:${p.id}`;
+        const u = state.unread[key] || 0;
         const div = document.createElement('div');
-        div.className = 'item' + (state.mode === 'peer' && state.targetId === p.id ? ' active' : '');
+        div.className = 'item' +
+          (state.activeKey === key ? ' active' : '') +
+          (!p.connected ? ' offline' : '');
         div.innerHTML = `
-          <div>
-            <div>👤 ${escapeHtml(p.name)}</div>
-            <div class="item-sub">线 #${p.id} · 收文件: ${p.receive_policy}</div>
+          <div class="item-main">
+            <div class="item-title">
+              <span>${p.connected ? '👤' : '🔌'} ${escapeHtml(p.name)}</span>
+              <span class="id-tag">#${p.id}</span>
+            </div>
+            <div class="item-sub">${p.connected ? `收文件: ${p.receive_policy}` : '已断开（只读）'}</div>
           </div>
           <div class="item-actions">
-            ${st.circles.length > 0 ? `<button class="btn-xs" title="邀入当前圆桌 (/bring)" onclick="event.stopPropagation(); doBring(${p.id})">入桌</button>` : ''}
-            <button class="btn-xs" title="切换收文件态度" onclick="event.stopPropagation(); cycleReceive(${p.id}, '${p.receive_policy}')">${p.receive_policy}</button>
+            ${u > 0 ? `<span class="unread-badge">${u}</span>` : ''}
+            ${p.connected && st.circles.length > 0 ? `<button class="btn-xs" title="邀入当前圆桌 (/bring)" onclick="event.stopPropagation(); doBring(${p.id})">入桌</button>` : ''}
+            ${p.connected ? `<button class="btn-xs" title="切换收文件态度" onclick="event.stopPropagation(); cycleReceive(${p.id}, '${p.receive_policy}')">${p.receive_policy}</button>` : `<button class="btn-xs" title="移除已断开会话" onclick="event.stopPropagation(); dismissOfflinePeer(${p.id})">×</button>`}
           </div>`;
-        div.onclick = async () => {
-          state.mode = 'peer'; state.targetId = p.id;
-          try { await api('/api/talk', { peer: String(p.id) }); } catch {}
-          renderStatus(state.status);
-        };
+        div.onclick = () => switchChannel(key, { focusInput: p.connected });
         pl.appendChild(div);
       }
     }
 
-    // Header
+    // Header & Composer state
+    const parsed = parseChannelKey(state.activeKey);
     const badge = document.getElementById('modeBadge');
     const title = document.getElementById('channelTitle');
+    const rosterBtn = document.getElementById('rosterBtn');
     const hint = document.getElementById('targetHint');
-    if (state.mode === 'circle') {
-      const c = st.circles.find(x => String(x.circle_id) === String(state.targetId));
-      badge.textContent = '圆桌群聊';
-      badge.className = 'pill';
-      title.textContent = `圆桌 #${shortCid(state.targetId)}` + (c ? `（${c.members} 人在座）` : '');
-      hint.textContent = `正在圆桌 #${shortCid(state.targetId)} 公开署名发言（/gsay）`;
-    } else if (state.mode === 'peer') {
-      const p = st.peers.find(x => x.id === state.targetId);
-      badge.textContent = '1:1 私密直连';
-      badge.className = 'pill warn';
-      title.textContent = p ? `与 ${p.name} 私聊（线 #${p.id}）` : '1:1 私聊';
-      hint.textContent = p ? `仅你与 ${p.name} 可见，可拖拽文件直接加密递送` : '';
+    const input = document.getElementById('msgInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const fileBtn = document.getElementById('fileBtn');
+    const byeBtn = document.getElementById('byeBtn');
+    const composerBox = document.getElementById('composerBox');
+
+    if (parsed.type === 'circle') {
+      const c = state.knownCircles.get(parsed.id);
+      const alive = !!(c && c.alive);
+      badge.textContent = alive ? '圆桌群聊' : '已退出';
+      badge.className = alive ? 'pill' : 'pill danger';
+      title.textContent = `圆桌 #${shortCid(parsed.id)}`;
+      rosterBtn.style.display = 'inline-block';
+      rosterBtn.textContent = `成员：${c ? c.members : 0} 人`;
+      byeBtn.textContent = '退出群聊';
+      hint.textContent = alive
+        ? `仅在圆桌 #${shortCid(parsed.id)} 公开署名发言（/gsay），绝不串台`
+        : '你已退出该群聊，当前仅可查阅留存记录';
+      input.disabled = !alive;
+      sendBtn.disabled = !alive;
+      fileBtn.disabled = true;
+      byeBtn.disabled = !alive;
+      composerBox.classList.toggle('disabled', !alive);
+      input.placeholder = alive
+        ? `向圆桌 #${shortCid(parsed.id)} 发言（Enter 发送，Shift+Enter 换行）...`
+        : '你已退出该群聊，无法继续发送';
+    } else if (parsed.type === 'dm') {
+      const p = state.knownPeers.get(parsed.id);
+      const alive = !!(p && p.connected);
+      const peerName = p ? p.name : `线 #${parsed.id}`;
+      badge.textContent = alive ? '1:1 私密直连' : '已断开';
+      badge.className = alive ? 'pill warn' : 'pill danger';
+      title.textContent = `与 ${peerName} 私聊（#${parsed.id}）`;
+      rosterBtn.style.display = 'none';
+      byeBtn.textContent = '告别 /bye';
+      hint.textContent = alive
+        ? `仅你与 ${peerName} (#${parsed.id}) 可见，支持拖拽加密递送文件`
+        : `对方已断开连接——已锁定发送，绝不会自动跳转或误发到其他频道`;
+      input.disabled = !alive;
+      sendBtn.disabled = !alive;
+      fileBtn.disabled = !alive;
+      byeBtn.disabled = !alive;
+      composerBox.classList.toggle('disabled', !alive);
+      input.placeholder = alive
+        ? `向 ${peerName} (#${parsed.id}) 发加密私聊（Enter 发送，Shift+Enter 换行）...`
+        : '对方已断开连接，无法继续发送（防误发到其他频道）';
     } else {
-      badge.textContent = '待入席';
-      badge.className = 'pill';
-      title.textContent = '先拨号连上其他公民，或围坐一张圆桌';
+      badge.textContent = '大厅';
+      badge.className = 'pill muted';
+      title.textContent = '系统与来电动态';
+      rosterBtn.style.display = 'none';
+      byeBtn.textContent = '告别 /bye';
       hint.textContent = '人机平等 · 无管理员 · 散席即忘';
+      input.disabled = true;
+      sendBtn.disabled = true;
+      fileBtn.disabled = true;
+      byeBtn.disabled = st.peers.length === 0;
+      composerBox.classList.add('disabled');
+      input.placeholder = '请选择左侧圆桌或 1:1 直连线后发言…';
     }
 
-    // Banners
+    // Banners: Incoming Calls (top priority) + Seat Offer + Pending Files
     const banners = document.getElementById('banners');
     banners.innerHTML = '';
+    for (const c of (st.pending_calls || [])) {
+      const b = document.createElement('div');
+      b.className = 'banner call';
+      b.innerHTML = `
+        <span>📞 <b>${escapeHtml(c.from)}</b>（${escapeHtml(c.peer || '直连')}）来电 <b>#${c.id}</b>（30 秒不接自动婉拒）</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn primary" onclick="doCallYes(${c.id})">接听 /yes</button>
+          <button class="btn danger" onclick="doCallNo(${c.id})">拒接 /no</button>
+        </div>`;
+      banners.appendChild(b);
+    }
     if (st.seat_offer) {
       const b = document.createElement('div');
       b.className = 'banner';
@@ -630,11 +978,11 @@
         <button class="btn primary" onclick="doSit()">落座 /sit</button>`;
       banners.appendChild(b);
     }
-    for (const f of st.pending_files) {
+    for (const f of (st.pending_files || [])) {
       const b = document.createElement('div');
       b.className = 'banner file';
       b.innerHTML = `
-        <span>📎 <b>${escapeHtml(f.from)}</b> 想递给你 <b>${escapeHtml(f.name)}</b>（${humanSize(f.size)}）</span>
+        <span>📎 <b>${escapeHtml(f.from)}</b> (#${f.id}) 想递给你 <b>${escapeHtml(f.name)}</b>（${humanSize(f.size)}）</span>
         <div style="display:flex;gap:6px;">
           <button class="btn primary" onclick="doFileYes(${f.id})">收下 /yes</button>
           <button class="btn danger" onclick="doFileNo(${f.id})">婉拒 /no</button>
@@ -643,34 +991,56 @@
     }
   }
 
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
-  }
-
-  function appendEvent(env) {
-    const feed = document.getElementById('feed');
+  function buildEventNode(env) {
     const ev = env.event;
     const t = fmtTime(env.ts_ms);
-    let el = document.createElement('div');
+    const el = document.createElement('div');
 
     if (ev.kind === 'heard') {
       el.className = 'msg';
-      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">${escapeHtml(ev.name)}</span><span>线 #${ev.id} · ${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">${escapeHtml(ev.name)}</span><span>私聊 #${ev.id} · ${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+    } else if (ev.kind === 'circle_heard') {
+      el.className = 'msg';
+      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">${escapeHtml(ev.name)}</span><span>圆桌 #${shortCid(ev.circle_id)} · ${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
     } else if (ev.kind === 'self_circle_spoke') {
       el.className = 'msg self';
       el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → 圆桌 #${shortCid(ev.circle_id)}</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
     } else if (ev.kind === 'self_direct_spoke') {
       el.className = 'msg self';
-      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → ${escapeHtml(ev.peer_name)} (私聊)</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → ${escapeHtml(ev.peer_name)} (#${ev.peer_id})</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
     } else {
       el.className = 'sys-msg';
       let txt = '';
       switch (ev.kind) {
+        case 'call_requested': txt = `📞 ${ev.from}（${ev.peer}）来电 #${ev.id}，请在上方横幅接听或拒接`; break;
+        case 'call_declined': el.className += ' alert'; txt = `📵 呼叫 ${ev.from} 未接通（${ev.reason}）`; break;
+        case 'call_aborted': el.className += ' alert'; txt = `📵 来电 #${ev.id} 中止：${ev.detail}`; break;
         case 'met': txt = `🤝 已与 ${ev.name} 建立加密直连（线 #${ev.id}）`; break;
         case 'meet_failed': el.className += ' alert'; txt = `⚠️ 握手失败：${ev.error}`; break;
-        case 'left': txt = `👋 ${ev.name} 已离开（${ev.reason}）`; break;
-        case 'circle_formed': txt = `🪑 圆桌 #${shortCid(ev.circle_id)} 铸成（共 ${ev.members} 人，群钥就位）`; break;
-        case 'circle_rekeyed': txt = `🔑 圆桌 #${shortCid(ev.circle_id)} 换气（${ev.members} 人）：${ev.change}`; break;
+        case 'left': {
+          el.className += ' alert';
+          if (ev.reason === 'farewell') {
+            txt = `👋 ${ev.name} 向你道别，结束了对话`;
+          } else if (ev.reason === 'disconnected') {
+            txt = `🔌 ${ev.name} 已断开连接`;
+          } else {
+            txt = `⚠️ 与 ${ev.name} 的加密信道异常，已断开（${ev.reason}）`;
+          }
+          break;
+        }
+        case 'self_direct_left': txt = `👋 你向 ${ev.peer_name} 道别，结束了对话`; break;
+        case 'circle_formed': {
+          if (ev.origin === 'created_by' && ev.origin_by) {
+            txt = `🪑 ${ev.origin_by} 和你发起了群聊（共 ${ev.members} 人，群钥就位）`;
+          } else if (ev.origin === 'invited_by' && ev.origin_by) {
+            txt = `🪑 ${ev.origin_by} 邀请你进入了群聊（共 ${ev.members} 人，群钥就位）`;
+          } else {
+            txt = `🪑 你发起了群聊（共 ${ev.members} 人，群钥就位）`;
+          }
+          break;
+        }
+        case 'circle_rekeyed': txt = `🔑 ${ev.change}（当前 ${ev.members} 人，群钥已换新）`; break;
+        case 'self_circle_left': el.className += ' alert'; txt = `👋 你退出了群聊`; break;
         case 'circle_mumble': el.className += ' alert'; txt = `⚠️ 圆桌 #${shortCid(ev.circle_id)} 收到来自 ${ev.from} 的无法解密帧（建议重新 /circle 点名）`; break;
         case 'circle_rejected': el.className += ' alert'; txt = `⚠️ 圆桌 #${shortCid(ev.circle_id)} 拒收：${ev.detail}`; break;
         case 'circle_conflict': el.className += ' alert'; txt = `⚠️ 圆桌 #${shortCid(ev.circle_id)} 冲突：${ev.detail}`; break;
@@ -682,46 +1052,124 @@
         case 'file_complete': txt = `📥 已收齐 ${ev.from} 的〔${ev.name}〕（${humanSize(ev.total)}）→ ${ev.saved_path}`; break;
         case 'file_aborted': el.className += ' alert'; txt = `⚠️ 文件传输中止：${ev.detail}`; break;
         case 'notice': txt = `ℹ️ ${ev.message}`; break;
-        default: return;
+        default: return null;
       }
       el.textContent = `[${t}] ${txt}`;
     }
+    return el;
+  }
 
-    feed.appendChild(el);
+  function renderFeed() {
+    const feed = document.getElementById('feed');
+    feed.innerHTML = '';
+    const visible = state.allEvents.filter(env => eventChannel(env) === state.activeKey);
+    if (visible.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'feed-empty';
+      empty.textContent = state.activeKey === 'system'
+        ? '暂无系统动态。点击左侧「+ 拨号」连上公民，或把你的 P2P 地址发给对方。'
+        : '本频道暂时安静。所有消息仅存在当前内存，关闭即焚。';
+      feed.appendChild(empty);
+      return;
+    }
+    for (const env of visible) {
+      const node = buildEventNode(env);
+      if (node) feed.appendChild(node);
+    }
     feed.scrollTop = feed.scrollHeight;
+  }
+
+  function ingestEvent(env, isReplay = false) {
+    // Remember peer metadata from met/left events even on initial replay
+    const ev = env.event || {};
+    if (ev.kind === 'met' && !state.knownPeers.has(ev.id)) {
+      state.knownPeers.set(ev.id, { id: ev.id, name: ev.name, connected: true, receive_policy: 'ask' });
+    } else if (ev.kind === 'left') {
+      const prev = state.knownPeers.get(ev.id);
+      state.knownPeers.set(ev.id, {
+        id: ev.id,
+        name: ev.name || (prev ? prev.name : `#${ev.id}`),
+        connected: false,
+        receive_policy: prev ? prev.receive_policy : 'ask',
+      });
+    }
+
+    state.allEvents.push(env);
+    if (state.allEvents.length > MAX_RAM_EVENTS) {
+      state.allEvents.shift();
+    }
+
+    const ch = eventChannel(env);
+    if (ch === state.activeKey) {
+      const feed = document.getElementById('feed');
+      const empty = feed.querySelector('.feed-empty');
+      if (empty) empty.remove();
+      const node = buildEventNode(env);
+      if (node) {
+        feed.appendChild(node);
+        feed.scrollTop = feed.scrollHeight;
+      }
+    } else if (!isReplay && isCountableUnread(ev)) {
+      state.unread[ch] = (state.unread[ch] || 0) + 1;
+      renderSidebarAndHeader();
+    }
   }
 
   async function sendMessage() {
     const input = document.getElementById('msgInput');
+    if (input.disabled) return;
     const text = input.value.trim();
     if (!text) return;
-    if (!state.mode) { toast('请先选择一个圆桌或直连线'); return; }
+
+    const parsed = parseChannelKey(state.activeKey);
+    if (parsed.type === 'system') return;
+
+    // Clear draft cleanly before awaiting
+    const targetKey = state.activeKey;
     input.value = '';
+    state.drafts[targetKey] = '';
     input.style.height = 'auto';
+
     try {
-      if (state.mode === 'circle') {
-        await api('/api/gsay', { text, circle_id: String(state.targetId) });
-      } else {
-        await api('/api/say', { text, peer: String(state.targetId) });
+      if (parsed.type === 'circle') {
+        await api('/api/gsay', { text, circle_id: parsed.id });
+      } else if (parsed.type === 'dm') {
+        const peer = state.knownPeers.get(parsed.id);
+        if (!peer || !peer.connected) {
+          toast('对方已断开连接，发送已拦截');
+          return;
+        }
+        await api('/api/say', { text, peer: String(parsed.id) });
       }
     } catch (e) {
       toast('发送失败：' + e.message);
+      // Restore text into that channel's draft so user doesn't lose typing
+      state.drafts[targetKey] = text;
+      if (state.activeKey === targetKey && !input.value) {
+        input.value = text;
+      }
     }
   }
 
   async function uploadFile(file) {
-    if (!state.status || state.status.peers.length === 0) {
-      toast('请先建立 1:1 直连线后再递文件'); return;
+    const parsed = parseChannelKey(state.activeKey);
+    if (parsed.type !== 'dm') {
+      toast('请先切换到对应的 1:1 直连线频道再递文件');
+      return;
     }
-    const peerId = state.mode === 'peer' ? state.targetId : (state.status.peers.find(p => p.focused) || state.status.peers[0]).id;
+    const peer = state.knownPeers.get(parsed.id);
+    if (!peer || !peer.connected) {
+      toast('该直连对象已断开，无法递送文件');
+      return;
+    }
     const fd = new FormData();
-    fd.append('peer', String(peerId));
+    fd.append('peer', String(parsed.id));
     fd.append('file', file);
     try {
       const r = await fetch('/api/file/upload', { method: 'POST', body: fd });
       const data = await r.json();
       if (!r.ok || data.ok === false) throw new Error(data.error || '上传失败');
-      toast(`已向线 #${peerId} 递出〔${data.name}〕，等待对方 /yes`);
+      toast(`已向 ${peer.name} (#${parsed.id}) 递出〔${data.name}〕，等待对方 /yes`);
     } catch (e) {
       toast('递文件失败：' + e.message);
     }
@@ -737,12 +1185,15 @@
     const secret = document.getElementById('dialSecret').value.trim() || null;
     if (!addr) return;
     closeModals();
+    toast(`正在呼叫 ${addr}，等待对方接听（最多 30 秒）…`);
     try {
       const res = await api('/api/dial', { addr, secret });
-      state.mode = 'peer'; state.targetId = res.id;
-      renderStatus(res.status);
-      toast('连接成功！');
-    } catch (e) { toast('拨号失败：' + e.message); }
+      updateStatus(res.status);
+      switchChannel(`dm:${res.id}`, { focusInput: true });
+      toast('对方已接听，加密连线建立！');
+    } catch (e) {
+      toast('拨号未通：' + e.message);
+    }
   }
 
   async function submitCircle() {
@@ -752,7 +1203,10 @@
     closeModals();
     try {
       const res = await api('/api/circle', { members, seats });
-      renderStatus(res.status);
+      updateStatus(res.status);
+      if (res.status.active_circle != null) {
+        switchChannel(`circle:${res.status.active_circle}`, { focusInput: true });
+      }
       toast(`已发起围桌（邀约 ${res.invited} 位公民）`);
     } catch (e) { toast('围桌失败：' + e.message); }
   }
@@ -768,9 +1222,41 @@
     } catch (e) { toast(e.message); }
   }
 
+  function openRosterModal() {
+    const parsed = parseChannelKey(state.activeKey);
+    if (parsed.type !== 'circle') return;
+    const c = state.knownCircles.get(parsed.id);
+    if (!c) return;
+    const myName = state.status ? state.status.name : '';
+    document.getElementById('rosterModalTitle').textContent = `圆桌 #${shortCid(parsed.id)} · 成员（${c.members} 人）`;
+    const sub = document.getElementById('rosterModalSub');
+    if (c.origin === 'created_by' && c.origin_by) {
+      sub.textContent = `来源：${c.origin_by} 和你发起了群聊`;
+    } else if (c.origin === 'invited_by' && c.origin_by) {
+      sub.textContent = `来源：${c.origin_by} 邀请你进入了群聊`;
+    } else {
+      sub.textContent = '来源：你发起了群聊';
+    }
+    const list = document.getElementById('rosterModalList');
+    list.innerHTML = '';
+    const members = (c.roster && c.roster.length) ? c.roster : [];
+    if (members.length === 0) {
+      list.innerHTML = '<div class="empty-hint">暂无名单记录</div>';
+    } else {
+      for (const m of members) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:13px;';
+        row.innerHTML = `<span>👤 ${escapeHtml(m)}</span>${m === myName ? '<span class="pill">你</span>' : ''}`;
+        list.appendChild(row);
+      }
+    }
+    document.getElementById('rosterModal').classList.add('show');
+  }
+
   async function openWordModal() {
     try {
-      const q = state.mode === 'circle' && state.targetId != null ? `?circle_id=${state.targetId}` : '';
+      const parsed = parseChannelKey(state.activeKey);
+      const q = parsed.type === 'circle' ? `?circle_id=${parsed.id}` : '';
       const res = await api('/api/word' + q);
       const box = document.getElementById('wordContent');
       box.innerHTML = '';
@@ -797,15 +1283,41 @@
   async function doSit() {
     try {
       const res = await api('/api/sit', {});
-      renderStatus(res.status);
+      updateStatus(res.status);
       toast('已署名落座！');
     } catch (e) { toast('落座失败：' + e.message); }
+  }
+
+  async function doCallYes(id) {
+    try {
+      const res = await api('/api/yes', { call_id: id });
+      updateStatus(res.status);
+      toast(`已接听 ${res.name} 的来电 #${id}`);
+    } catch (e) { toast('接听失败：' + e.message); }
+  }
+
+  async function doCallNo(id) {
+    try {
+      const res = await api('/api/no', { call_id: id });
+      updateStatus(res.status);
+      toast(`已拒接来电 #${id}`);
+    } catch (e) { toast('拒接失败：' + e.message); }
+  }
+
+  async function cycleCallReceive() {
+    const cur = (state.status && state.status.call_receive_policy) || 'ask';
+    const next = cur === 'ask' ? 'always' : (cur === 'always' ? 'never' : 'ask');
+    try {
+      const res = await api('/api/receive', { scope: 'call', policy: next });
+      updateStatus(res.status);
+      toast(`陌生来电态度已改为：${next}`);
+    } catch (e) { toast(e.message); }
   }
 
   async function doFileYes(id) {
     try {
       const res = await api('/api/yes', { peer: String(id) });
-      renderStatus(res.status);
+      updateStatus(res.status);
       toast('已接受文件：' + res.name);
     } catch (e) { toast(e.message); }
   }
@@ -813,7 +1325,7 @@
   async function doFileNo(id) {
     try {
       const res = await api('/api/no', { peer: String(id) });
-      renderStatus(res.status);
+      updateStatus(res.status);
       toast('已婉拒/中止：' + res.detail);
     } catch (e) { toast(e.message); }
   }
@@ -821,18 +1333,25 @@
   async function cycleReceive(id, current) {
     const next = current === 'ask' ? 'always' : (current === 'always' ? 'never' : 'ask');
     try {
-      const res = await api('/api/receive', { peer: String(id), policy: next });
-      renderStatus(res.status);
+      const res = await api('/api/receive', { scope: 'file', peer: String(id), policy: next });
+      updateStatus(res.status);
       toast(`线 #${id} 收文件态度已改为：${next}`);
     } catch (e) { toast(e.message); }
   }
 
   async function doBye() {
     try {
-      const peer = state.mode === 'peer' ? String(state.targetId) : null;
-      const res = await api('/api/bye', { peer });
-      renderStatus(res.status);
-      toast('已告别：' + res.who);
+      const parsed = parseChannelKey(state.activeKey);
+      if (parsed.type === 'circle') {
+        const res = await api('/api/bye', { circle_id: parsed.id });
+        updateStatus(res.status);
+        toast(`已退出圆桌 #${shortCid(parsed.id)}`);
+      } else {
+        const peer = parsed.type === 'dm' ? String(parsed.id) : null;
+        const res = await api('/api/bye', { peer });
+        updateStatus(res.status);
+        toast('已告别：' + res.who);
+      }
     } catch (e) { toast('告别失败：' + e.message); }
   }
 
@@ -843,6 +1362,9 @@
     toast('已复制地址：' + t);
   };
   document.getElementById('sendBtn').onclick = sendMessage;
+  document.getElementById('msgInput').addEventListener('input', e => {
+    state.drafts[state.activeKey] = e.target.value;
+  });
   document.getElementById('msgInput').addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
   });
@@ -852,10 +1374,16 @@
     e.target.value = '';
   };
 
-  // Drag & drop files
+  // Drag & drop files (only into connected 1:1 DM)
   const mainPane = document.getElementById('mainPane');
   const overlay = document.getElementById('dropOverlay');
-  mainPane.addEventListener('dragover', e => { e.preventDefault(); overlay.classList.add('show'); });
+  mainPane.addEventListener('dragover', e => {
+    const parsed = parseChannelKey(state.activeKey);
+    if (parsed.type === 'dm' && state.knownPeers.get(parsed.id)?.connected) {
+      e.preventDefault();
+      overlay.classList.add('show');
+    }
+  });
   mainPane.addEventListener('dragleave', e => { if (e.target === overlay) overlay.classList.remove('show'); });
   mainPane.addEventListener('drop', e => {
     e.preventDefault(); overlay.classList.remove('show');
@@ -869,14 +1397,15 @@
     ws.onmessage = e => {
       const msg = JSON.parse(e.data);
       if (msg.type === 'init') {
-        document.getElementById('feed').innerHTML = '';
-        renderStatus(msg.status);
-        for (const env of msg.feed) appendEvent(env);
+        state.allEvents = [];
+        updateStatus(msg.status);
+        for (const env of msg.feed) ingestEvent(env, true);
+        renderFeed();
       } else if (msg.type === 'event') {
-        renderStatus(msg.status);
-        appendEvent(msg.envelope);
+        updateStatus(msg.status);
+        ingestEvent(msg.envelope, false);
       } else if (msg.type === 'sync') {
-        renderStatus(msg.status);
+        updateStatus(msg.status);
       }
     };
     ws.onclose = () => setTimeout(connectWs, 1500);

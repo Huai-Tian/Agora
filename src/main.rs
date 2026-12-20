@@ -10,7 +10,7 @@ use clap::{Parser, Subcommand};
 
 use crate::citizen::Citizen;
 use crate::ctl::{CtlCmd, run_ctl};
-use crate::mcp::run_mcp;
+use crate::mcp::{McpMode, run_mcp};
 use crate::ring::{RingConfig, run_ring};
 
 #[derive(Parser, Debug)]
@@ -79,11 +79,25 @@ enum Command {
         #[arg(long, default_value_t = false)]
         once: bool,
     },
-    /// Run a stdio JSON-RPC 2.0 MCP server exposing symmetric Agora citizen tools to AI agents
+    /// Run a stdio JSON-RPC 2.0 MCP server exposing symmetric Agora citizen tools to AI agents.
+    /// By default spawns an embedded ephemeral citizen (zero extra terminal, random free P2P port);
+    /// pass --api to bridge to an already-running `agora serve` citizen instead.
     Mcp {
-        /// Base URL of this citizen's local HTTP API
-        #[arg(long, env = "AGORA_API", default_value = "http://127.0.0.1:8080")]
-        api: String,
+        /// Optional URL of an existing citizen's HTTP API (if omitted, spawns an embedded citizen)
+        #[arg(long)]
+        api: Option<String>,
+        /// Citizen name in embedded mode
+        #[arg(short, long, default_value = "AI公民")]
+        name: String,
+        /// P2P listen address in embedded mode (default 127.0.0.1:0 = ephemeral free port)
+        #[arg(short, long, default_value = "127.0.0.1:0")]
+        listen: String,
+        /// Directory where accepted files are saved in embedded mode
+        #[arg(long)]
+        received_dir: Option<PathBuf>,
+        /// Optional SOCKS5 outbound proxy in embedded mode
+        #[arg(long)]
+        socks: Option<String>,
     },
 }
 
@@ -119,7 +133,29 @@ async fn main() {
             })
             .await
         }
-        Command::Mcp { api } => run_mcp(&api).await,
+        Command::Mcp {
+            api,
+            name,
+            listen,
+            received_dir,
+            socks,
+        } => {
+            let mode = match api {
+                Some(url) => McpMode::Remote { api_base: url },
+                None => {
+                    let recv = received_dir.unwrap_or_else(|| {
+                        std::env::temp_dir().join("agora_received").join(&name)
+                    });
+                    McpMode::Embedded {
+                        name,
+                        listen_addr: listen,
+                        received_dir: recv,
+                        socks,
+                    }
+                }
+            };
+            run_mcp(mode).await
+        }
     };
 
     if let Err(err) = result {
