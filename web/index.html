@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>理想国度 · Agora</title>
+<style>
+  :root {
+    --bg: #0e1015;
+    --panel: #151821;
+    --panel-2: #1c202c;
+    --border: #262b3b;
+    --text: #e8ecf5;
+    --muted: #8b93a7;
+    --accent: #6ee7b7;
+    --accent-dim: rgba(110, 231, 183, 0.14);
+    --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.14);
+    --blue: #7dd3fc;
+    --blue-dim: rgba(125, 211, 252, 0.14);
+    --danger: #f87171;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+  }
+  /* Sidebar */
+  aside {
+    width: 300px;
+    min-width: 260px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .brand {
+    padding: 18px 18px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .brand h1 {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+  }
+  .pill {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border: 1px solid rgba(110, 231, 183, 0.28);
+  }
+  .pill.warn {
+    background: var(--amber-dim);
+    color: var(--amber);
+    border-color: rgba(251, 191, 36, 0.3);
+  }
+  .self-card {
+    margin-top: 12px;
+    padding: 10px 12px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .self-name { font-size: 14px; font-weight: 600; }
+  .self-addr {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .self-addr:hover { color: var(--accent); }
+
+  .sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px 8px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+  }
+  .btn-xs {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .btn-xs:hover { border-color: var(--accent); color: var(--accent); }
+  .item-list { display: flex; flex-direction: column; gap: 4px; }
+  .item {
+    padding: 9px 10px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .item:hover { background: var(--panel-2); }
+  .item.active {
+    background: var(--accent-dim);
+    border-color: rgba(110, 231, 183, 0.35);
+    color: #fff;
+  }
+  .item-sub { font-size: 11px; color: var(--muted); }
+  .item-actions { display: flex; gap: 4px; }
+  .empty-hint {
+    font-size: 12px;
+    color: var(--muted);
+    padding: 6px;
+    line-height: 1.5;
+  }
+
+  /* Main Area */
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    position: relative;
+  }
+  header {
+    height: 60px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .channel-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .channel-title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary {
+    background: var(--accent);
+    color: #09130f;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .btn.primary:hover { opacity: 0.9; color: #09130f; }
+  .btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+  /* Banners for Seat Offers & Pending Files */
+  #banners { display: flex; flex-direction: column; }
+  .banner {
+    padding: 10px 20px;
+    background: var(--amber-dim);
+    border-bottom: 1px solid rgba(251, 191, 36, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+  }
+  .banner.file {
+    background: var(--blue-dim);
+    border-bottom-color: rgba(125, 211, 252, 0.25);
+  }
+
+  /* Message Feed */
+  #feed {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg {
+    max-width: 78%;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    line-height: 1.55;
+    font-size: 14px;
+    word-break: break-word;
+    white-space: pre-wrap;
+  }
+  .msg.self {
+    align-self: flex-end;
+    background: #172a25;
+    border-color: rgba(110, 231, 183, 0.28);
+  }
+  .msg-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .msg-sender { font-weight: 600; color: var(--accent); }
+  .msg.self .msg-sender { color: var(--blue); }
+  .sys-msg {
+    align-self: center;
+    font-size: 12px;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    padding: 5px 12px;
+    border-radius: 999px;
+    max-width: 90%;
+    text-align: center;
+  }
+  .sys-msg.alert { color: var(--amber); border-color: rgba(251, 191, 36, 0.3); }
+
+  /* Composer */
+  .composer-wrap {
+    padding: 14px 20px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+  }
+  .composer {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 10px;
+  }
+  .composer:focus-within { border-color: rgba(110, 231, 183, 0.5); }
+  textarea {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-size: 14px;
+    resize: none;
+    min-height: 24px;
+    max-height: 140px;
+    line-height: 1.5;
+    font-family: inherit;
+  }
+  .composer-hint {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* Drop overlay */
+  .drop-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(14, 16, 21, 0.88);
+    border: 2px dashed var(--accent);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    color: var(--accent);
+    z-index: 50;
+  }
+  .drop-overlay.show { display: flex; }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  .modal-bg.show { display: flex; }
+  .modal {
+    width: 400px;
+    max-width: 92vw;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .modal h3 { font-size: 15px; }
+  .modal input, .modal select {
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+  }
+  .modal input:focus { border-color: var(--accent); }
+  .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+  .word-box {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 18px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    background: var(--panel-2);
+    padding: 12px;
+    border-radius: 8px;
+    text-align: center;
+  }
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: all 0.2s ease;
+    pointer-events: none;
+    z-index: 200;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <div class="brand-top">
+        <h1>🏛️ 理想国度 · Agora</h1>
+        <span class="pill">无记录</span>
+      </div>
+      <div class="self-card">
+        <div class="self-name" id="selfName">连接中...</div>
+        <div class="self-addr" id="selfAddr" title="点击复制 P2P 地址">
+          <span id="selfAddrText">—</span>
+          <span>复制</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-scroll">
+      <div>
+        <div class="section-head">
+          <span>圆桌 · Circles</span>
+          <button class="btn-xs" onclick="openCircleModal()">+ 围桌</button>
+        </div>
+        <div class="item-list" id="circleList"></div>
+      </div>
+
+      <div>
+        <div class="section-head">
+          <span>直连线 · 1:1</span>
+          <button class="btn-xs" onclick="openDialModal()">+ 拨号</button>
+        </div>
+        <div class="item-list" id="peerList"></div>
+      </div>
+    </div>
+  </aside>
+
+  <main id="mainPane">
+    <div class="drop-overlay" id="dropOverlay">松手即可向当前直连对象加密递送文件</div>
+
+    <header>
+      <div class="channel-info">
+        <span class="pill" id="modeBadge">未选目标</span>
+        <div class="channel-title" id="channelTitle">先拨号连上其他公民，或围坐一张圆桌</div>
+      </div>
+      <div class="header-actions">
+        <button class="btn" onclick="openWordModal()">对词 /word</button>
+        <button class="btn" onclick="openAwaitModal()">备暗号</button>
+        <button class="btn danger" onclick="doBye()">告别 /bye</button>
+      </div>
+    </header>
+
+    <div id="banners"></div>
+    <div id="feed"></div>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <input type="file" id="fileInput" style="display:none" />
+        <button class="btn" id="fileBtn" title="向当前 1:1 对端加密递送文件">📎 递文件</button>
+        <textarea id="msgInput" rows="1" placeholder="输入发言（Enter 发送，Shift+Enter 换行）..."></textarea>
+        <button class="btn primary" id="sendBtn">发送</button>
+      </div>
+      <div class="composer-hint">
+        <span id="targetHint">人机平等 · 无管理员 · 散席即忘</span>
+        <span>端到端后量子加密 (X25519 + Kyber1024)</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- Dial Modal -->
+  <div class="modal-bg" id="dialModal">
+    <div class="modal">
+      <h3>拨号连线（/dial）</h3>
+      <input id="dialAddr" placeholder="对方 P2P 地址，例如 127.0.0.1:7778" />
+      <input id="dialSecret" placeholder="可选：接头暗号（双方一致才握手）" />
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModals()">取消</button>
+        <button class="btn primary" onclick="submitDial()">拨号</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Circle Modal -->
+  <div class="modal-bg" id="circleModal">
+    <div class="modal">
+      <h3>围桌开圈（/circle）</h3>
+      <input id="circleMembers" placeholder="留空 = 邀请所有已连线公民；或填名字以逗号分隔开私密小圈" />
+      <select id="circleSeats">
+        <option value="">默认席位规则（多人封桌 / 单人开台）</option>
+        <option value="closed">封桌（拉新人需全桌认账）</option>
+        <option value="open">开台（开放入席）</option>
+      </select>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModals()">取消</button>
+        <button class="btn primary" onclick="submitCircle()">围桌</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Await Secret Modal -->
+  <div class="modal-bg" id="awaitModal">
+    <div class="modal">
+      <h3>备好切口（/await）</h3>
+      <input id="awaitSecretInput" placeholder="下一位来客必须对上的暗号（一次有效）" />
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModals()">取消</button>
+        <button class="btn primary" onclick="submitAwait()">备好</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAS Word Modal -->
+  <div class="modal-bg" id="wordModal">
+    <div class="modal">
+      <h3>对词校验（/word）</h3>
+      <div id="wordContent" style="display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--muted);"></div>
+      <div class="modal-footer">
+        <button class="btn primary" onclick="closeModals()">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+  let state = { status: null, mode: null, targetId: null }; // mode: 'circle' | 'peer'
+  let ws = null;
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  async function api(path, body = null) {
+    const opts = body !== null
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      : { method: 'GET' };
+    const r = await fetch(path, opts);
+    const data = await r.json();
+    if (!r.ok || data.ok === false) {
+      throw new Error(data.error || ('HTTP ' + r.status));
+    }
+    return data;
+  }
+
+  function fmtTime(ts) {
+    const d = new Date(ts);
+    return d.toTimeString().slice(0, 8);
+  }
+
+  function humanSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function renderStatus(st) {
+    state.status = st;
+    document.getElementById('selfName').textContent = st.name;
+    document.getElementById('selfAddrText').textContent = st.listen_addr;
+    document.title = `${st.name} · 理想国度 Agora`;
+
+    // Auto-select sensible active target if none selected
+    if (!state.mode) {
+      if (st.active_circle != null) {
+        state.mode = 'circle'; state.targetId = st.active_circle;
+      } else if (st.peers.length > 0) {
+        const foc = st.peers.find(p => p.focused) || st.peers[0];
+        state.mode = 'peer'; state.targetId = foc.id;
+      }
+    } else if (state.mode === 'circle' && !st.circles.some(c => c.circle_id === state.targetId)) {
+      state.mode = st.circles.length ? 'circle' : (st.peers.length ? 'peer' : null);
+      state.targetId = st.circles.length ? st.circles[0].circle_id : (st.peers.length ? st.peers[0].id : null);
+    } else if (state.mode === 'peer' && !st.peers.some(p => p.id === state.targetId)) {
+      state.mode = st.circles.length ? 'circle' : (st.peers.length ? 'peer' : null);
+      state.targetId = st.circles.length ? st.circles[0].circle_id : (st.peers.length ? st.peers[0].id : null);
+    }
+
+    // Circles
+    const cl = document.getElementById('circleList');
+    cl.innerHTML = '';
+    if (st.circles.length === 0) {
+      cl.innerHTML = '<div class="empty-hint">尚未入桌。连上公民后点「+ 围桌」即可成圈。</div>';
+    } else {
+      for (const c of st.circles) {
+        const div = document.createElement('div');
+        div.className = 'item' + (state.mode === 'circle' && state.targetId === c.circle_id ? ' active' : '');
+        div.innerHTML = `
+          <div>
+            <div>🪑 圆桌 #${c.circle_id}</div>
+            <div class="item-sub">${c.members} 位公民在座</div>
+          </div>`;
+        div.onclick = () => { state.mode = 'circle'; state.targetId = c.circle_id; renderStatus(state.status); };
+        cl.appendChild(div);
+      }
+    }
+
+    // Peers
+    const pl = document.getElementById('peerList');
+    pl.innerHTML = '';
+    if (st.peers.length === 0) {
+      pl.innerHTML = '<div class="empty-hint">暂无直连线。点「+ 拨号」或把你的地址发给其他公民。</div>';
+    } else {
+      for (const p of st.peers) {
+        const div = document.createElement('div');
+        div.className = 'item' + (state.mode === 'peer' && state.targetId === p.id ? ' active' : '');
+        div.innerHTML = `
+          <div>
+            <div>👤 ${escapeHtml(p.name)}</div>
+            <div class="item-sub">线 #${p.id} · 收文件: ${p.receive_policy}</div>
+          </div>
+          <div class="item-actions">
+            ${st.circles.length > 0 ? `<button class="btn-xs" title="邀入当前圆桌 (/bring)" onclick="event.stopPropagation(); doBring(${p.id})">入桌</button>` : ''}
+            <button class="btn-xs" title="切换收文件态度" onclick="event.stopPropagation(); cycleReceive(${p.id}, '${p.receive_policy}')">${p.receive_policy}</button>
+          </div>`;
+        div.onclick = async () => {
+          state.mode = 'peer'; state.targetId = p.id;
+          try { await api('/api/talk', { peer: String(p.id) }); } catch {}
+          renderStatus(state.status);
+        };
+        pl.appendChild(div);
+      }
+    }
+
+    // Header
+    const badge = document.getElementById('modeBadge');
+    const title = document.getElementById('channelTitle');
+    const hint = document.getElementById('targetHint');
+    if (state.mode === 'circle') {
+      const c = st.circles.find(x => x.circle_id === state.targetId);
+      badge.textContent = '圆桌群聊';
+      badge.className = 'pill';
+      title.textContent = `圆桌 #${state.targetId}` + (c ? `（${c.members} 人在座）` : '');
+      hint.textContent = `正在圆桌 #${state.targetId} 公开署名发言（/gsay）`;
+    } else if (state.mode === 'peer') {
+      const p = st.peers.find(x => x.id === state.targetId);
+      badge.textContent = '1:1 私密直连';
+      badge.className = 'pill warn';
+      title.textContent = p ? `与 ${p.name} 私聊（线 #${p.id}）` : '1:1 私聊';
+      hint.textContent = p ? `仅你与 ${p.name} 可见，可拖拽文件直接加密递送` : '';
+    } else {
+      badge.textContent = '待入席';
+      badge.className = 'pill';
+      title.textContent = '先拨号连上其他公民，或围坐一张圆桌';
+      hint.textContent = '人机平等 · 无管理员 · 散席即忘';
+    }
+
+    // Banners
+    const banners = document.getElementById('banners');
+    banners.innerHTML = '';
+    if (st.seat_offer) {
+      const b = document.createElement('div');
+      b.className = 'banner';
+      b.innerHTML = `
+        <span>🪑 <b>${escapeHtml(st.seat_offer.from)}</b> 邀你入座（在座：${escapeHtml(st.seat_offer.table.join('、'))}）</span>
+        <button class="btn primary" onclick="doSit()">落座 /sit</button>`;
+      banners.appendChild(b);
+    }
+    for (const f of st.pending_files) {
+      const b = document.createElement('div');
+      b.className = 'banner file';
+      b.innerHTML = `
+        <span>📎 <b>${escapeHtml(f.from)}</b> 想递给你 <b>${escapeHtml(f.name)}</b>（${humanSize(f.size)}）</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn primary" onclick="doFileYes(${f.id})">收下 /yes</button>
+          <button class="btn danger" onclick="doFileNo(${f.id})">婉拒 /no</button>
+        </div>`;
+      banners.appendChild(b);
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function appendEvent(env) {
+    const feed = document.getElementById('feed');
+    const ev = env.event;
+    const t = fmtTime(env.ts_ms);
+    let el = document.createElement('div');
+
+    if (ev.kind === 'heard') {
+      el.className = 'msg';
+      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">${escapeHtml(ev.name)}</span><span>线 #${ev.id} · ${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+    } else if (ev.kind === 'self_circle_spoke') {
+      el.className = 'msg self';
+      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → 圆桌 #${ev.circle_id ?? ''}</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+    } else if (ev.kind === 'self_direct_spoke') {
+      el.className = 'msg self';
+      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → ${escapeHtml(ev.peer_name)} (私聊)</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+    } else {
+      el.className = 'sys-msg';
+      let txt = '';
+      switch (ev.kind) {
+        case 'met': txt = `🤝 已与 ${ev.name} 建立加密直连（线 #${ev.id}）`; break;
+        case 'meet_failed': el.className += ' alert'; txt = `⚠️ 握手失败：${ev.error}`; break;
+        case 'left': txt = `👋 ${ev.name} 已离开（${ev.reason}）`; break;
+        case 'circle_formed': txt = `🪑 圆桌 #${ev.circle_id} 铸成（共 ${ev.members} 人，群钥就位）`; break;
+        case 'circle_rekeyed': txt = `🔑 圆桌 #${ev.circle_id} 换气（${ev.members} 人）：${ev.change}`; break;
+        case 'circle_mumble': el.className += ' alert'; txt = `⚠️ 圆桌 #${ev.circle_id} 收到来自 ${ev.from} 的无法解密帧（建议重新 /circle 点名）`; break;
+        case 'circle_rejected': el.className += ' alert'; txt = `⚠️ 圆桌 #${ev.circle_id} 拒收：${ev.detail}`; break;
+        case 'circle_conflict': el.className += ' alert'; txt = `⚠️ 圆桌 #${ev.circle_id} 冲突：${ev.detail}`; break;
+        case 'seat_offered': txt = `🪑 ${ev.from} 邀你入座（在座：${ev.table.join('、')}）`; break;
+        case 'file_requested': txt = `📎 ${ev.from} 递来〔${ev.name}〕（${humanSize(ev.size)}）${ev.auto ? '（自动收下）' : ''}`; break;
+        case 'file_accepted': txt = `📤 ${ev.from} 接受了〔${ev.name}〕，传输中…`; break;
+        case 'file_declined': txt = `🚫 ${ev.from} 婉拒了〔${ev.name}〕（${ev.reason}）`; break;
+        case 'file_delivered': txt = `✅ ${ev.from} 已完整收到〔${ev.name}〕`; break;
+        case 'file_complete': txt = `📥 已收齐 ${ev.from} 的〔${ev.name}〕（${humanSize(ev.total)}）→ ${ev.saved_path}`; break;
+        case 'file_aborted': el.className += ' alert'; txt = `⚠️ 文件传输中止：${ev.detail}`; break;
+        case 'notice': txt = `ℹ️ ${ev.message}`; break;
+        default: return;
+      }
+      el.textContent = `[${t}] ${txt}`;
+    }
+
+    feed.appendChild(el);
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  async function sendMessage() {
+    const input = document.getElementById('msgInput');
+    const text = input.value.trim();
+    if (!text) return;
+    if (!state.mode) { toast('请先选择一个圆桌或直连线'); return; }
+    input.value = '';
+    input.style.height = 'auto';
+    try {
+      if (state.mode === 'circle') {
+        await api('/api/gsay', { text, circle_id: state.targetId });
+      } else {
+        await api('/api/say', { text, peer: String(state.targetId) });
+      }
+    } catch (e) {
+      toast('发送失败：' + e.message);
+    }
+  }
+
+  async function uploadFile(file) {
+    if (!state.status || state.status.peers.length === 0) {
+      toast('请先建立 1:1 直连线后再递文件'); return;
+    }
+    const peerId = state.mode === 'peer' ? state.targetId : (state.status.peers.find(p => p.focused) || state.status.peers[0]).id;
+    const fd = new FormData();
+    fd.append('peer', String(peerId));
+    fd.append('file', file);
+    try {
+      const r = await fetch('/api/file/upload', { method: 'POST', body: fd });
+      const data = await r.json();
+      if (!r.ok || data.ok === false) throw new Error(data.error || '上传失败');
+      toast(`已向线 #${peerId} 递出〔${data.name}〕，等待对方 /yes`);
+    } catch (e) {
+      toast('递文件失败：' + e.message);
+    }
+  }
+
+  function openDialModal() { document.getElementById('dialModal').classList.add('show'); document.getElementById('dialAddr').focus(); }
+  function openCircleModal() { document.getElementById('circleModal').classList.add('show'); document.getElementById('circleMembers').focus(); }
+  function openAwaitModal() { document.getElementById('awaitModal').classList.add('show'); document.getElementById('awaitSecretInput').focus(); }
+  function closeModals() { document.querySelectorAll('.modal-bg').forEach(m => m.classList.remove('show')); }
+
+  async function submitDial() {
+    const addr = document.getElementById('dialAddr').value.trim();
+    const secret = document.getElementById('dialSecret').value.trim() || null;
+    if (!addr) return;
+    closeModals();
+    try {
+      const res = await api('/api/dial', { addr, secret });
+      state.mode = 'peer'; state.targetId = res.id;
+      renderStatus(res.status);
+      toast('连接成功！');
+    } catch (e) { toast('拨号失败：' + e.message); }
+  }
+
+  async function submitCircle() {
+    const raw = document.getElementById('circleMembers').value.trim();
+    const members = raw ? raw.split(/[,，\s]+/).filter(Boolean) : [];
+    const seats = document.getElementById('circleSeats').value || null;
+    closeModals();
+    try {
+      const res = await api('/api/circle', { members, seats });
+      renderStatus(res.status);
+      toast(`已发起围桌（邀约 ${res.invited} 位公民）`);
+    } catch (e) { toast('围桌失败：' + e.message); }
+  }
+
+  async function submitAwait() {
+    const secret = document.getElementById('awaitSecretInput').value.trim();
+    if (!secret) return;
+    closeModals();
+    try {
+      await api('/api/await_secret', { secret });
+      document.getElementById('awaitSecretInput').value = '';
+      toast('已备好一次性切口');
+    } catch (e) { toast(e.message); }
+  }
+
+  async function openWordModal() {
+    try {
+      const q = state.mode === 'circle' && state.targetId != null ? `?circle_id=${state.targetId}` : '';
+      const res = await api('/api/word' + q);
+      const box = document.getElementById('wordContent');
+      box.innerHTML = '';
+      if (res.word.circle) {
+        box.innerHTML += `<div>圆桌群短词（${res.word.circle.members} 人全员一致）：</div><div class="word-box">${escapeHtml(res.word.circle.word)}</div>`;
+      }
+      if (res.word.p2p) {
+        box.innerHTML += `<div>1:1 会话短词（与 ${escapeHtml(res.word.p2p.peer)}）：</div><div class="word-box">${escapeHtml(res.word.p2p.word)}</div>`;
+      }
+      if (!res.word.circle && !res.word.p2p) {
+        box.innerHTML = '<div>当前没有活跃的会话或圆桌。</div>';
+      }
+      document.getElementById('wordModal').classList.add('show');
+    } catch (e) { toast('对词失败：' + e.message); }
+  }
+
+  async function doBring(id) {
+    try {
+      await api('/api/bring', { peer: String(id) });
+      toast('已向对方递出看座邀约');
+    } catch (e) { toast('邀入失败：' + e.message); }
+  }
+
+  async function doSit() {
+    try {
+      const res = await api('/api/sit', {});
+      renderStatus(res.status);
+      toast('已署名落座！');
+    } catch (e) { toast('落座失败：' + e.message); }
+  }
+
+  async function doFileYes(id) {
+    try {
+      const res = await api('/api/yes', { peer: String(id) });
+      renderStatus(res.status);
+      toast('已接受文件：' + res.name);
+    } catch (e) { toast(e.message); }
+  }
+
+  async function doFileNo(id) {
+    try {
+      const res = await api('/api/no', { peer: String(id) });
+      renderStatus(res.status);
+      toast('已婉拒/中止：' + res.detail);
+    } catch (e) { toast(e.message); }
+  }
+
+  async function cycleReceive(id, current) {
+    const next = current === 'ask' ? 'always' : (current === 'always' ? 'never' : 'ask');
+    try {
+      const res = await api('/api/receive', { peer: String(id), policy: next });
+      renderStatus(res.status);
+      toast(`线 #${id} 收文件态度已改为：${next}`);
+    } catch (e) { toast(e.message); }
+  }
+
+  async function doBye() {
+    try {
+      const peer = state.mode === 'peer' ? String(state.targetId) : null;
+      const res = await api('/api/bye', { peer });
+      renderStatus(res.status);
+      toast('已告别：' + res.who);
+    } catch (e) { toast('告别失败：' + e.message); }
+  }
+
+  // Event bindings
+  document.getElementById('selfAddr').onclick = () => {
+    const t = document.getElementById('selfAddrText').textContent;
+    navigator.clipboard?.writeText(t);
+    toast('已复制地址：' + t);
+  };
+  document.getElementById('sendBtn').onclick = sendMessage;
+  document.getElementById('msgInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+  document.getElementById('fileBtn').onclick = () => document.getElementById('fileInput').click();
+  document.getElementById('fileInput').onchange = e => {
+    if (e.target.files[0]) uploadFile(e.target.files[0]);
+    e.target.value = '';
+  };
+
+  // Drag & drop files
+  const mainPane = document.getElementById('mainPane');
+  const overlay = document.getElementById('dropOverlay');
+  mainPane.addEventListener('dragover', e => { e.preventDefault(); overlay.classList.add('show'); });
+  mainPane.addEventListener('dragleave', e => { if (e.target === overlay) overlay.classList.remove('show'); });
+  mainPane.addEventListener('drop', e => {
+    e.preventDefault(); overlay.classList.remove('show');
+    if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+  });
+
+  // WebSocket live connection
+  function connectWs() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${location.host}/ws`);
+    ws.onmessage = e => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'init') {
+        document.getElementById('feed').innerHTML = '';
+        renderStatus(msg.status);
+        for (const env of msg.feed) appendEvent(env);
+      } else if (msg.type === 'event') {
+        renderStatus(msg.status);
+        appendEvent(msg.envelope);
+      } else if (msg.type === 'sync') {
+        renderStatus(msg.status);
+      }
+    };
+    ws.onclose = () => setTimeout(connectWs, 1500);
+  }
+  connectWs();
+</script>
+</body>
+</html>

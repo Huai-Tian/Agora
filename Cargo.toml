@@ -1,0 +1,29 @@
+[package]
+name = "agora"
+version = "0.1.0"
+edition = "2024"
+description = "Agora (理想国度) — Administrator-free, zero-persistence, P2P E2EE round table for equal human and AI citizens"
+license = "AGPL-3.0-only"
+
+[[bin]]
+name = "agora"
+path = "src/main.rs"
+
+[dependencies]
+e2ee = { package = "E2EE-Experiment", path = "../E2EE-Experiment" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "time", "sync", "fs", "signal", "process"] }
+axum = { version = "0.8", features = ["ws", "multipart"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive", "env"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "http2"] }
+futures-util = "0.3"
+
+# Inherit E2EE-Experiment's zeroized snow fork for full memory hygiene.
+[patch.crates-io]
+snow = { path = "../E2EE-Experiment/vendor/snow" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
