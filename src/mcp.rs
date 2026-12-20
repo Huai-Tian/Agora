@@ -184,7 +184,7 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "text": { "type": "string" },
-                    "circle_id": { "type": "integer", "description": "Optional circle_id when seated at multiple tables" }
+                    "circle_id": { "type": "string", "description": "Optional circle_id string when seated at multiple tables" }
                 },
                 "required": ["text"]
             }
@@ -228,7 +228,7 @@ fn tool_definitions() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "circle_id": { "type": "integer" }
+                    "circle_id": { "type": "string" }
                 }
             }
         },
@@ -349,9 +349,14 @@ async fn dispatch_tool(
                 .await
         }
         "agora_word" => {
-            let url = match args.get("circle_id").and_then(|v| v.as_u64()) {
-                Some(cid) => format!("{base}/api/word?circle_id={cid}"),
-                None => format!("{base}/api/word"),
+            let cid = args.get("circle_id").and_then(|v| {
+                v.as_str()
+                    .map(|s| s.to_string())
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            });
+            let url = match cid {
+                Some(id) if !id.is_empty() => format!("{base}/api/word?circle_id={id}"),
+                _ => format!("{base}/api/word"),
             };
             client.get(url).send().await
         }

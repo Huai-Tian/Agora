@@ -3,16 +3,64 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use e2ee::{DeclineReason, Event, Events, FileNoResult, LeaveReason, Outbound, Person, Receive};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use tokio::io::AsyncReadExt;
 use tokio::sync::{Mutex, Notify, broadcast};
 
 const MAX_FEED_EVENTS: usize = 500;
 const MAX_INBOX_EVENTS: usize = 2000;
 const FILE_CHUNK_SIZE: usize = 16 * 1024;
+const SELF_ECHO_WINDOW: Duration = Duration::from_secs(5);
+
+pub mod u64_str {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(val: &u64, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&val.to_string())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Flex {
+            Str(String),
+            Num(u64),
+        }
+        match Flex::deserialize(d)? {
+            Flex::Str(s) => s.parse::<u64>().map_err(serde::de::Error::custom),
+            Flex::Num(n) => Ok(n),
+        }
+    }
+}
+
+pub mod opt_u64_str {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(val: &Option<u64>, s: S) -> Result<S::Ok, S::Error> {
+        match val {
+            Some(v) => s.serialize_some(&v.to_string()),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Flex {
+            Str(String),
+            Num(u64),
+        }
+        match Option::<Flex>::deserialize(d)? {
+            None => Ok(None),
+            Some(Flex::Str(s)) if s.trim().is_empty() => Ok(None),
+            Some(Flex::Str(s)) => s.trim().parse::<u64>().map(Some).map_err(serde::de::Error::custom),
+            Some(Flex::Num(n)) => Ok(Some(n)),
+        }
+    }
+}
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -31,6 +79,7 @@ pub struct PeerSnapshot {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CircleSnapshot {
+    #[serde(with = "u64_str")]
     pub circle_id: u64,
     pub members: usize,
     pub last_change: Option<String>,
@@ -58,6 +107,7 @@ pub struct StatusSnapshot {
     pub cards: Vec<String>,
     pub peers: Vec<PeerSnapshot>,
     pub circles: Vec<CircleSnapshot>,
+    #[serde(default, with = "opt_u64_str")]
     pub active_circle: Option<u64>,
     pub pending_files: Vec<PendingFileSnapshot>,
     pub seat_offer: Option<SeatOfferSnapshot>,
@@ -68,18 +118,43 @@ pub struct StatusSnapshot {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CitizenEventKind {
     SelfDirectSpoke { peer_id: u64, peer_name: String, text: String },
-    SelfCircleSpoke { circle_id: Option<u64>, text: String },
+    SelfCircleSpoke {
+        #[serde(default, with = "opt_u64_str")]
+        circle_id: Option<u64>,
+        text: String,
+    },
     Knocked { peer: String },
     Met { id: u64, name: String, focused: bool },
     MeetFailed { error: String },
     Heard { id: u64, name: String, text: String },
     Left { id: u64, name: String, reason: String },
     FocusReturned { to: Option<u64> },
-    CircleFormed { circle_id: u64, members: usize },
-    CircleMumble { circle_id: u64, from: String },
-    CircleRekeyed { circle_id: u64, members: usize, change: String },
-    CircleRejected { circle_id: u64, detail: String },
-    CircleConflict { circle_id: u64, detail: String },
+    CircleFormed {
+        #[serde(with = "u64_str")]
+        circle_id: u64,
+        members: usize,
+    },
+    CircleMumble {
+        #[serde(with = "u64_str")]
+        circle_id: u64,
+        from: String,
+    },
+    CircleRekeyed {
+        #[serde(with = "u64_str")]
+        circle_id: u64,
+        members: usize,
+        change: String,
+    },
+    CircleRejected {
+        #[serde(with = "u64_str")]
+        circle_id: u64,
+        detail: String,
+    },
+    CircleConflict {
+        #[serde(with = "u64_str")]
+        circle_id: u64,
+        detail: String,
+    },
     SeatOffered { from: String, table: Vec<String> },
     FileRequested { id: u64, from: String, name: String, size: u64, focused: bool, auto: bool },
     FileAccepted { id: u64, from: String, name: String },
@@ -119,6 +194,7 @@ struct CitizenState {
     seat_offer: Option<SeatOfferSnapshot>,
     outbound_pending: HashMap<u64, (String, OutboundFilePayload)>,
     inbound_files: HashMap<u64, InboundFileSlot>,
+    recent_self_gsay: VecDeque<(String, Instant)>,
 }
 
 impl CitizenState {
@@ -134,7 +210,32 @@ impl CitizenState {
             seat_offer: None,
             outbound_pending: HashMap::new(),
             inbound_files: HashMap::new(),
+            recent_self_gsay: VecDeque::new(),
         }
+    }
+
+    fn note_self_gsay(&mut self, text: &str) {
+        let now = Instant::now();
+        while let Some((_, ts)) = self.recent_self_gsay.front() {
+            if now.duration_since(*ts) > SELF_ECHO_WINDOW {
+                self.recent_self_gsay.pop_front();
+            } else {
+                break;
+            }
+        }
+        self.recent_self_gsay.push_back((text.to_string(), now));
+    }
+
+    fn is_recent_self_echo(&mut self, text: &str) -> bool {
+        let now = Instant::now();
+        while let Some((_, ts)) = self.recent_self_gsay.front() {
+            if now.duration_since(*ts) > SELF_ECHO_WINDOW {
+                self.recent_self_gsay.pop_front();
+            } else {
+                break;
+            }
+        }
+        self.recent_self_gsay.iter().any(|(t, _)| t == text)
     }
 
     fn record(&mut self, kind: CitizenEventKind, push_to_inbox: bool) -> EventEnvelope {
@@ -367,6 +468,13 @@ impl Citizen {
                 self.emit(CitizenEventKind::MeetFailed { error }, true).await;
             }
             Event::Heard { id, name, text } => {
+                // Suppress redundant self-echo bouncing back across parallel lines.
+                if name == self.name {
+                    let is_echo = self.state.lock().await.is_recent_self_echo(&text);
+                    if is_echo {
+                        return;
+                    }
+                }
                 self.emit(CitizenEventKind::Heard { id, name, text }, true).await;
             }
             Event::Left { id, name, reason } => {
@@ -831,6 +939,7 @@ impl Citizen {
     }
 
     pub async fn circle_speak(&self, text: &str, circle_id: Option<u64>) -> Result<(), String> {
+        self.state.lock().await.note_self_gsay(text);
         let target_circle = match circle_id {
             Some(cid) => {
                 self.person

@@ -521,6 +521,11 @@
     return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
   }
 
+  function shortCid(cid) {
+    const s = String(cid ?? '');
+    return s.length > 6 ? s.slice(-6) : s;
+  }
+
   function renderStatus(st) {
     state.status = st;
     document.getElementById('selfName').textContent = st.name;
@@ -530,17 +535,17 @@
     // Auto-select sensible active target if none selected
     if (!state.mode) {
       if (st.active_circle != null) {
-        state.mode = 'circle'; state.targetId = st.active_circle;
+        state.mode = 'circle'; state.targetId = String(st.active_circle);
       } else if (st.peers.length > 0) {
         const foc = st.peers.find(p => p.focused) || st.peers[0];
         state.mode = 'peer'; state.targetId = foc.id;
       }
-    } else if (state.mode === 'circle' && !st.circles.some(c => c.circle_id === state.targetId)) {
+    } else if (state.mode === 'circle' && !st.circles.some(c => String(c.circle_id) === String(state.targetId))) {
       state.mode = st.circles.length ? 'circle' : (st.peers.length ? 'peer' : null);
-      state.targetId = st.circles.length ? st.circles[0].circle_id : (st.peers.length ? st.peers[0].id : null);
+      state.targetId = st.circles.length ? String(st.circles[0].circle_id) : (st.peers.length ? st.peers[0].id : null);
     } else if (state.mode === 'peer' && !st.peers.some(p => p.id === state.targetId)) {
       state.mode = st.circles.length ? 'circle' : (st.peers.length ? 'peer' : null);
-      state.targetId = st.circles.length ? st.circles[0].circle_id : (st.peers.length ? st.peers[0].id : null);
+      state.targetId = st.circles.length ? String(st.circles[0].circle_id) : (st.peers.length ? st.peers[0].id : null);
     }
 
     // Circles
@@ -550,14 +555,16 @@
       cl.innerHTML = '<div class="empty-hint">尚未入桌。连上公民后点「+ 围桌」即可成圈。</div>';
     } else {
       for (const c of st.circles) {
+        const cid = String(c.circle_id);
         const div = document.createElement('div');
-        div.className = 'item' + (state.mode === 'circle' && state.targetId === c.circle_id ? ' active' : '');
+        div.className = 'item' + (state.mode === 'circle' && String(state.targetId) === cid ? ' active' : '');
+        div.title = `完整圈号: ${cid}`;
         div.innerHTML = `
           <div>
-            <div>🪑 圆桌 #${c.circle_id}</div>
+            <div>🪑 圆桌 #${shortCid(cid)}</div>
             <div class="item-sub">${c.members} 位公民在座</div>
           </div>`;
-        div.onclick = () => { state.mode = 'circle'; state.targetId = c.circle_id; renderStatus(state.status); };
+        div.onclick = () => { state.mode = 'circle'; state.targetId = cid; renderStatus(state.status); };
         cl.appendChild(div);
       }
     }
@@ -594,11 +601,11 @@
     const title = document.getElementById('channelTitle');
     const hint = document.getElementById('targetHint');
     if (state.mode === 'circle') {
-      const c = st.circles.find(x => x.circle_id === state.targetId);
+      const c = st.circles.find(x => String(x.circle_id) === String(state.targetId));
       badge.textContent = '圆桌群聊';
       badge.className = 'pill';
-      title.textContent = `圆桌 #${state.targetId}` + (c ? `（${c.members} 人在座）` : '');
-      hint.textContent = `正在圆桌 #${state.targetId} 公开署名发言（/gsay）`;
+      title.textContent = `圆桌 #${shortCid(state.targetId)}` + (c ? `（${c.members} 人在座）` : '');
+      hint.textContent = `正在圆桌 #${shortCid(state.targetId)} 公开署名发言（/gsay）`;
     } else if (state.mode === 'peer') {
       const p = st.peers.find(x => x.id === state.targetId);
       badge.textContent = '1:1 私密直连';
@@ -651,7 +658,7 @@
       el.innerHTML = `<div class="msg-meta"><span class="msg-sender">${escapeHtml(ev.name)}</span><span>线 #${ev.id} · ${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
     } else if (ev.kind === 'self_circle_spoke') {
       el.className = 'msg self';
-      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → 圆桌 #${ev.circle_id ?? ''}</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → 圆桌 #${shortCid(ev.circle_id)}</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
     } else if (ev.kind === 'self_direct_spoke') {
       el.className = 'msg self';
       el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → ${escapeHtml(ev.peer_name)} (私聊)</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
@@ -662,11 +669,11 @@
         case 'met': txt = `🤝 已与 ${ev.name} 建立加密直连（线 #${ev.id}）`; break;
         case 'meet_failed': el.className += ' alert'; txt = `⚠️ 握手失败：${ev.error}`; break;
         case 'left': txt = `👋 ${ev.name} 已离开（${ev.reason}）`; break;
-        case 'circle_formed': txt = `🪑 圆桌 #${ev.circle_id} 铸成（共 ${ev.members} 人，群钥就位）`; break;
-        case 'circle_rekeyed': txt = `🔑 圆桌 #${ev.circle_id} 换气（${ev.members} 人）：${ev.change}`; break;
-        case 'circle_mumble': el.className += ' alert'; txt = `⚠️ 圆桌 #${ev.circle_id} 收到来自 ${ev.from} 的无法解密帧（建议重新 /circle 点名）`; break;
-        case 'circle_rejected': el.className += ' alert'; txt = `⚠️ 圆桌 #${ev.circle_id} 拒收：${ev.detail}`; break;
-        case 'circle_conflict': el.className += ' alert'; txt = `⚠️ 圆桌 #${ev.circle_id} 冲突：${ev.detail}`; break;
+        case 'circle_formed': txt = `🪑 圆桌 #${shortCid(ev.circle_id)} 铸成（共 ${ev.members} 人，群钥就位）`; break;
+        case 'circle_rekeyed': txt = `🔑 圆桌 #${shortCid(ev.circle_id)} 换气（${ev.members} 人）：${ev.change}`; break;
+        case 'circle_mumble': el.className += ' alert'; txt = `⚠️ 圆桌 #${shortCid(ev.circle_id)} 收到来自 ${ev.from} 的无法解密帧（建议重新 /circle 点名）`; break;
+        case 'circle_rejected': el.className += ' alert'; txt = `⚠️ 圆桌 #${shortCid(ev.circle_id)} 拒收：${ev.detail}`; break;
+        case 'circle_conflict': el.className += ' alert'; txt = `⚠️ 圆桌 #${shortCid(ev.circle_id)} 冲突：${ev.detail}`; break;
         case 'seat_offered': txt = `🪑 ${ev.from} 邀你入座（在座：${ev.table.join('、')}）`; break;
         case 'file_requested': txt = `📎 ${ev.from} 递来〔${ev.name}〕（${humanSize(ev.size)}）${ev.auto ? '（自动收下）' : ''}`; break;
         case 'file_accepted': txt = `📤 ${ev.from} 接受了〔${ev.name}〕，传输中…`; break;
@@ -693,7 +700,7 @@
     input.style.height = 'auto';
     try {
       if (state.mode === 'circle') {
-        await api('/api/gsay', { text, circle_id: state.targetId });
+        await api('/api/gsay', { text, circle_id: String(state.targetId) });
       } else {
         await api('/api/say', { text, peer: String(state.targetId) });
       }

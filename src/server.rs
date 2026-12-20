@@ -10,7 +10,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::citizen::Citizen;
+use crate::citizen::{Citizen, opt_u64_str};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 
@@ -232,6 +232,7 @@ async fn api_circle(
 #[derive(Deserialize)]
 struct GsayReq {
     text: String,
+    #[serde(default, with = "opt_u64_str")]
     circle_id: Option<u64>,
 }
 
@@ -314,14 +315,21 @@ async fn api_sit(
 
 #[derive(Deserialize)]
 struct WordQuery {
-    circle_id: Option<u64>,
+    circle_id: Option<String>,
 }
 
 async fn api_word(
     State(citizen): State<Citizen>,
     Query(q): Query<WordQuery>,
 ) -> impl IntoResponse {
-    match citizen.sas_word(q.circle_id).await {
+    let cid = match q.circle_id.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(s) => match s.parse::<u64>() {
+            Ok(v) => Some(v),
+            Err(_) => return err_json(format!("Invalid circle_id: '{s}'")),
+        },
+    };
+    match citizen.sas_word(cid).await {
         Ok(report) => ok_json(json!({ "ok": true, "word": report })),
         Err(e) => err_json(e),
     }
