@@ -10,7 +10,7 @@ name = "agora"
 path = "src/main.rs"
 
 [dependencies]
-e2ee = { package = "E2EE-Experiment", path = "../E2EE-Experiment" }
+e2ee = { package = "E2EE-Experiment", version = "=4.2.1", path = "../E2EE-Experiment" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "time", "sync", "fs", "signal", "process"] }
 axum = { version = "0.8", features = ["ws", "multipart"] }
 serde = { version = "1", features = ["derive"] }

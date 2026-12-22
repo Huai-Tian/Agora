@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use tokio::io::{self, AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-use crate::citizen::Citizen;
+use crate::citizen::{Citizen, ReadOptions};
+use futures_util::{StreamExt, stream::FuturesUnordered};
 
 pub enum McpMode {
     Embedded {
@@ -61,11 +62,22 @@ pub async fn run_mcp(mode: McpMode) -> Result<(), String> {
     let mut stdout = io::stdout();
     let mut lines = BufReader::new(stdin).lines();
 
-    while let Some(line) = lines
-        .next_line()
-        .await
-        .map_err(|e| format!("stdin read error: {e}"))?
-    {
+    // Keep one outstanding destructive wait. Continue servicing ping, cancellation,
+    // other tools, and EOF even when the host asks us to wait indefinitely.
+    let mut waiting = FuturesUnordered::new();
+    let mut wait_id = None;
+    loop {
+        let line = tokio::select! {
+            result = waiting.next(), if !waiting.is_empty() => {
+                wait_id = None;
+                if let Some(response) = result {
+                    write_json_line(&mut stdout, &response).await?;
+                }
+                continue;
+            }
+            line = lines.next_line() => line.map_err(|e| format!("stdin read error: {e}"))?,
+        };
+        let Some(line) = line else { break };
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -89,6 +101,13 @@ pub async fn run_mcp(mode: McpMode) -> Result<(), String> {
 
         // JSON-RPC notifications have no "id" and require no response.
         let Some(req_id) = id else {
+            if method == "notifications/cancelled"
+                && wait_id.is_some()
+                && params.get("requestId") == wait_id.as_ref()
+            {
+                waiting.clear();
+                wait_id = None;
+            }
             continue;
         };
 
@@ -117,28 +136,27 @@ pub async fn run_mcp(mode: McpMode) -> Result<(), String> {
             }),
             "tools/call" => {
                 let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-                match dispatch_tool(&backend, tool_name, &args).await {
-                    Ok(val) => {
-                        let text =
-                            serde_json::to_string_pretty(&val).unwrap_or_else(|_| val.to_string());
-                        json!({
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "result": {
-                                "content": [{ "type": "text", "text": text }],
-                                "isError": false
-                            }
-                        })
+                let args = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+                if tool_name == "agora_wait" {
+                    if wait_id.is_some() {
+                        tool_response(
+                            req_id,
+                            Err("A wait is already pending on this MCP connection".into()),
+                        )
+                    } else {
+                        wait_id = Some(req_id.clone());
+                        let backend = &backend;
+                        waiting.push(async move {
+                            let result = dispatch_tool(backend, "agora_wait", &args).await;
+                            tool_response(req_id, result)
+                        });
+                        continue;
                     }
-                    Err(err_msg) => json!({
-                        "jsonrpc": "2.0",
-                        "id": req_id,
-                        "result": {
-                            "content": [{ "type": "text", "text": err_msg }],
-                            "isError": true
-                        }
-                    }),
+                } else {
+                    tool_response(req_id, dispatch_tool(&backend, tool_name, &args).await)
                 }
             }
             _ => json!({
@@ -151,12 +169,28 @@ pub async fn run_mcp(mode: McpMode) -> Result<(), String> {
         write_json_line(&mut stdout, &response).await?;
     }
 
+    drop(waiting);
     // Host closed stdin: cleanly leave all tables and erase ephemeral keys.
     if let McpBackend::Embedded(citizen) = backend {
         citizen.leave().await;
     }
 
     Ok(())
+}
+
+fn tool_response(id: Value, result: Result<Value, String>) -> Value {
+    let is_error = result.is_err();
+    let text = match result {
+        Ok(value) => value.to_string(),
+        Err(message) => message,
+    };
+    json!({
+        "jsonrpc": "2.0", "id": id,
+        "result": {
+            "content": [{ "type": "text", "text": text }],
+            "isError": is_error
+        }
+    })
 }
 
 async fn write_json_line(stdout: &mut io::Stdout, val: &Value) -> Result<(), String> {
@@ -198,21 +232,24 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "agora_status",
-            "description": "Inspect your own Agora citizen identity, P2P listen address, connected peers, active circles (with member rosters), incoming ringing calls, and pending file/seat offers.",
+            "description": "List direct lines, circles with local member counts, seat_offers and pending_files. A line carrying speech is not necessarily the speaker.",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
             "name": "agora_inbox",
-            "description": "Drain all unread chat events (direct messages, group messages, call requests, invitations, file offers) from your inbox.",
-            "inputSchema": { "type": "object", "properties": {} }
+            "description": "Take unread events in order. Omitted events stay unread. more means matching events remain. A heard line may be a relay.",
+            "inputSchema": { "type": "object", "properties": {
+                "mentions_only": { "type": "boolean", "description":"Take @your-name speech and all non-speech events" },
+                "limit": { "type": "integer", "minimum": 1 }
+            } }
         },
         {
             "name": "agora_recent",
-            "description": "Read recent in-memory events from this session (RAM-only, cleared on exit) without modifying unread_count or draining inbox. Preserves original seq numbers and supports filtering by channel (dm:<id>, circle:<cid>, system), limit, and after_seq.",
+            "description": "Read session history without consuming unread events. Latest page by default, next page with after_seq. history_gap indicates expired history.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "channel": { "type": "string", "description": "Optional channel key, e.g. dm:1, circle:12345, or system" },
+                    "channel": {"type":"string","description":"heard, dm:1, line:1 (both directions, may include relays), circle:12345 or system"},
                     "limit": { "type": "integer", "description": "Max recent events to return (1..500, default 30)" },
                     "after_seq": { "type": "integer", "description": "Optional seq cursor: return only events with seq > after_seq" }
                 }
@@ -220,17 +257,20 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "agora_wait",
-            "description": "Wait for the next chat event (message, call request, invitation, or file offer) up to timeout seconds, then return unread events.",
+            "description": "Wait and take matching unread events. Unmatched events stay unread. more means matching events remain. Use until_event only if the host allows long calls.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "timeout": { "type": "integer", "description": "Timeout in seconds (1..300, default 45)" }
+                    "mentions_only": { "type":"boolean", "description":"Wake on @your-name speech and all non-speech events. Unmarked direct speech stays unread too." },
+                    "limit": { "type":"integer", "minimum":1 },
+                    "timeout": { "type":"integer", "description": "Seconds (1..300, default 45)" },
+                    "until_event": { "type":"boolean", "description":"Keep waiting through idle timeouts. Omit timeout." }
                 }
             }
         },
         {
             "name": "agora_dial",
-            "description": "Connect to another local or peer chat participant by address (waits up to 30s if callee is in 'ask' consent mode).",
+            "description": "Connect directly. Successful handshake establishes the line immediately.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -266,11 +306,12 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "agora_circle",
-            "description": "Create a group chat table with all connected participants, or pass specific participant names for a smaller group.",
+            "description": "Use solo=true to start an empty table by yourself, or name a subset to preserve other tables. With neither, a roll call replaces your tables and invites all direct peers. The invited count excludes you.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "members": { "type": "array", "items": { "type": "string" }, "description": "Optional subset of participant names; omit to invite all connected peers" },
+                    "solo": { "type": "boolean", "description": "Start alone, preserving existing tables. Omit members." },
+                    "members": { "type": "array", "items": { "type": "string" }, "description": "Optional subset of uniquely named direct peers" },
                     "seats": { "type": "string", "enum": ["open", "closed"], "description": "Optional seat policy override" }
                 }
             }
@@ -282,9 +323,9 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "text": { "type": "string" },
-                    "circle_id": { "type": "string", "description": "Optional circle_id string when seated at multiple tables" }
+                    "circle_id": { "type": "string", "description": "Exact circle_id from status.circles" }
                 },
-                "required": ["text"]
+                "required": ["text","circle_id"]
             }
         },
         {
@@ -296,15 +337,15 @@ fn tool_definitions() -> Value {
                     "text": { "type": "string" },
                     "peer": { "type": "string", "description": "Participant name or numeric direct line id" }
                 },
-                "required": ["text"]
+                "required": ["text","peer"]
             }
         },
         {
             "name": "agora_bring",
-            "description": "Offer a seat in the current circle to a directly connected peer.",
+            "description": "Offer a seat to a peer at the core’s latest opened or joined table. Selecting a view or sending a group message does not change that table.",
             "inputSchema": {
                 "type": "object",
-                "properties": {
+                "required": ["peer"], "properties": {
                     "peer": { "type": "string" },
                     "expected": { "type": "string" }
                 }
@@ -312,21 +353,21 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "agora_sit",
-            "description": "Accept a pending seat offer to join a circle.",
+            "description": "Submit a seat name. Specify offer_id from status.seat_offers if several. Submitted does not imply admission.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "name": { "type": "string" }
+                    "offer_id": {"type":"integer"}, "name": { "type": "string" }
                 }
             }
         },
         {
             "name": "agora_word",
-            "description": "Compute 12-digit SAS verification word(s) for current 1:1 line and/or circle.",
+            "description": "Show verification words for an explicit peer or circle_id.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "circle_id": { "type": "string" }
+                    "circle_id": { "type": "string" }, "peer":{"type":"string"}
                 }
             }
         },
@@ -339,52 +380,50 @@ fn tool_definitions() -> Value {
                     "path": { "type": "string" },
                     "peer": { "type": "string" }
                 },
-                "required": ["path"]
+                "required": ["path","peer"]
             }
         },
         {
             "name": "agora_yes",
-            "description": "Accept a pending incoming call or file transfer. Pass call_id to accept a specific ringing call, peer to accept a file on a specific line, or omit both when only one request is pending.",
+            "description": "Accept a file. Prefer its request_id from status.pending_files, or specify a peer line.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "call_id": { "type": "integer", "description": "Optional incoming call id from CallRequested" },
+                    "request_id": {"type":"integer"},
                     "peer": { "type": "string", "description": "Optional peer name or line id for file transfer" }
                 }
             }
         },
         {
             "name": "agora_no",
-            "description": "Decline a ringing incoming call or decline/abort an active file transfer.",
+            "description": "Decline a file by request_id, or stop a file transaction on a peer line.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "call_id": { "type": "integer", "description": "Optional incoming call id to reject" },
+                    "request_id": {"type":"integer"},
                     "peer": { "type": "string", "description": "Optional peer name or line id for file transfer" }
                 }
             }
         },
         {
             "name": "agora_receive",
-            "description": "Set consent policy: ask | always | never. Use scope='call' for incoming direct calls (default ask) or scope='file' for file transfers on a line.",
+            "description": "Set file reception policy on one line.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "policy": { "type": "string", "enum": ["ask", "always", "never"] },
-                    "scope": { "type": "string", "enum": ["call", "file"], "description": "Defaults to 'file'" },
-                    "peer": { "type": "string", "description": "Optional peer name or line id (when scope='file')" }
+                    "peer": { "type": "string" }
                 },
-                "required": ["policy"]
+                "required": ["policy","peer"]
             }
         },
         {
             "name": "agora_bye",
-            "description": "Say farewell to a 1:1 peer, or pass circle_id to leave only that circle while keeping 1:1 DMs open.",
+            "description": "Leave ALL circles and close the specified direct line.",
             "inputSchema": {
                 "type": "object",
-                "properties": {
-                    "peer": { "type": "string" },
-                    "circle_id": { "type": "string", "description": "Optional circle_id to leave only that circle" }
+                "required": ["peer"], "properties": {
+                    "peer": { "type": "string" }
                 }
             }
         }
@@ -392,19 +431,89 @@ fn tool_definitions() -> Value {
 }
 
 async fn dispatch_tool(backend: &McpBackend, name: &str, args: &Value) -> Result<Value, String> {
+    // Never reinterpret a retired action as consent to a different one.
+    if matches!(
+        name,
+        "agora_yes"
+            | "agora_no"
+            | "agora_receive"
+            | "agora_bye"
+            | "agora_sit"
+            | "agora_bring"
+            | "agora_circle"
+            | "agora_inbox"
+            | "agora_wait"
+    ) {
+        let tools = tool_definitions();
+        let tool = tools
+            .as_array()
+            .and_then(|list| list.iter().find(|t| t["name"] == name))
+            .ok_or_else(|| format!("Missing tool definition for {name}"))?;
+        let schema = &tool["inputSchema"];
+        let obj = args
+            .as_object()
+            .ok_or_else(|| format!("Expected object for {name}"))?;
+        for (key, val) in obj {
+            let prop = &schema["properties"][key];
+            if prop.is_null()
+                || (prop["type"] == "array"
+                    && !val
+                        .as_array()
+                        .is_some_and(|items| items.iter().all(Value::is_string)))
+                || (prop["type"] == "boolean" && !val.is_boolean())
+                || (prop["type"] == "integer" && val.as_u64().is_none())
+                || (prop["type"] == "string" && !val.is_string())
+            {
+                return Err(format!("Invalid argument {key} for {name}"));
+            }
+        }
+    }
+    if matches!(name, "agora_inbox" | "agora_wait") {
+        return read_events(backend, name, args.clone()).await;
+    }
     match backend {
         McpBackend::Embedded(citizen) => dispatch_embedded(citizen, name, args).await,
         McpBackend::Remote { client, base } => dispatch_remote(client, base, name, args).await,
     }
 }
 
+async fn read_events(backend: &McpBackend, name: &str, mut params: Value) -> Result<Value, String> {
+    let until_event = params
+        .as_object_mut()
+        .and_then(|args| args.remove("until_event"))
+        == Some(Value::Bool(true));
+    let mut options: ReadOptions =
+        serde_json::from_value(params).map_err(|e| format!("Invalid read options: {e}"))?;
+    if until_event && options.timeout.is_some() {
+        return Err("Omit timeout with until_event".into());
+    }
+    if name == "agora_wait" {
+        options
+            .timeout
+            .get_or_insert(if until_event { 300 } else { 45 });
+    }
+    loop {
+        let result = match backend {
+            McpBackend::Embedded(citizen) => citizen.read_inbox(options).await.response(),
+            McpBackend::Remote { client, base } => {
+                let resp = client
+                    .get(format!("{base}/api/{}", options.path()))
+                    .query(&options)
+                    .send()
+                    .await
+                    .map_err(|e| format!("Cannot reach citizen at {base}: {e}"))?;
+                remote_result(resp).await?
+            }
+        };
+        if !until_event || result["timed_out"] != true {
+            return Ok(result);
+        }
+    }
+}
+
 async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Result<Value, String> {
     match name {
         "agora_status" => Ok(json!({ "ok": true, "status": citizen.status().await })),
-        "agora_inbox" => {
-            let events = citizen.drain_inbox().await;
-            Ok(json!({ "ok": true, "events": events }))
-        }
         "agora_recent" => {
             let channel = args.get("channel").and_then(|v| v.as_str());
             let limit = args
@@ -413,17 +522,7 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
                 .map(|n| n as usize)
                 .unwrap_or(30);
             let after_seq = parse_opt_u64(args.get("after_seq"))?;
-            let (events, unread_count) = citizen.recent(channel, limit, after_seq).await;
-            Ok(json!({
-                "ok": true,
-                "events": events,
-                "unread_count": unread_count
-            }))
-        }
-        "agora_wait" => {
-            let t = args.get("timeout").and_then(|v| v.as_u64()).unwrap_or(45);
-            let (events, timed_out) = citizen.wait_inbox(t).await;
-            Ok(json!({ "ok": true, "events": events, "timed_out": timed_out }))
+            Ok(citizen.recent(channel, limit, after_seq).await.response())
         }
         "agora_dial" => {
             let addr = args
@@ -466,7 +565,8 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
                 })
                 .unwrap_or_default();
             let seats = args.get("seats").and_then(|v| v.as_str());
-            let invited = citizen.form_circle(members, seats).await?;
+            let solo = args.get("solo").and_then(Value::as_bool).unwrap_or(false);
+            let invited = citizen.form_circle(members, seats, solo).await?;
             Ok(json!({ "ok": true, "invited": invited, "status": citizen.status().await }))
         }
         "agora_gsay" => {
@@ -495,12 +595,16 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
         }
         "agora_sit" => {
             let name_override = args.get("name").and_then(|v| v.as_str());
-            citizen.sit(name_override).await?;
-            Ok(json!({ "ok": true, "status": citizen.status().await }))
+            citizen
+                .sit(name_override, args.get("offer_id").and_then(Value::as_u64))
+                .await?;
+            Ok(json!({ "ok": true, "submitted": true, "status": citizen.status().await }))
         }
         "agora_word" => {
             let cid = parse_opt_u64(args.get("circle_id"))?;
-            let word = citizen.sas_word(cid).await?;
+            let word = citizen
+                .sas_word(cid, args.get("peer").and_then(Value::as_str))
+                .await?;
             Ok(json!({ "ok": true, "word": word }))
         }
         "agora_file" => {
@@ -513,23 +617,23 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
             Ok(json!({ "ok": true, "name": sent }))
         }
         "agora_yes" => {
-            let call_id = parse_opt_u64(args.get("call_id"))?;
+            let request_id = args.get("request_id").and_then(Value::as_u64);
             let peer = args.get("peer").and_then(|v| v.as_str());
-            let (kind, target) = citizen.yes_unified(call_id, peer).await?;
+            let target = citizen.file_yes(peer, request_id).await?;
             Ok(json!({
                 "ok": true,
-                "kind": kind,
+                "kind": "file",
                 "name": target,
                 "status": citizen.status().await
             }))
         }
         "agora_no" => {
-            let call_id = parse_opt_u64(args.get("call_id"))?;
+            let request_id = args.get("request_id").and_then(Value::as_u64);
             let peer = args.get("peer").and_then(|v| v.as_str());
-            let (kind, detail) = citizen.no_unified(call_id, peer).await?;
+            let detail = citizen.file_no(peer, request_id).await?;
             Ok(json!({
                 "ok": true,
-                "kind": kind,
+                "kind": "file",
                 "detail": detail,
                 "status": citizen.status().await
             }))
@@ -539,30 +643,19 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
                 .get("policy")
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| "Missing required 'policy'".to_string())?;
-            let scope = args.get("scope").and_then(|v| v.as_str());
             let peer = args.get("peer").and_then(|v| v.as_str());
-            citizen.set_receive_scope(scope, policy, peer).await?;
+            citizen.set_receive(policy, peer).await?;
             Ok(json!({ "ok": true, "status": citizen.status().await }))
         }
         "agora_bye" => {
-            if let Some(cid) = parse_opt_u64(args.get("circle_id"))? {
-                citizen.leave_circle(cid).await?;
-                Ok(json!({
-                    "ok": true,
-                    "kind": "circle",
-                    "circle_id": cid.to_string(),
-                    "status": citizen.status().await
-                }))
-            } else {
-                let peer = args.get("peer").and_then(|v| v.as_str());
-                let who = citizen.bye(peer).await?;
-                Ok(json!({
-                    "ok": true,
-                    "kind": "peer",
-                    "who": who,
-                    "status": citizen.status().await
-                }))
-            }
+            let peer = args.get("peer").and_then(|v| v.as_str());
+            let who = citizen.bye(peer).await?;
+            Ok(json!({
+                "ok": true,
+                "kind": "peer",
+                "who": who,
+                "status": citizen.status().await
+            }))
         }
         _ => Err(format!("Unknown tool: {name}")),
     }
@@ -576,14 +669,15 @@ async fn dispatch_remote(
 ) -> Result<Value, String> {
     let resp = match name {
         "agora_status" => client.get(format!("{base}/api/status")).send().await,
-        "agora_inbox" => client.get(format!("{base}/api/inbox")).send().await,
         "agora_recent" => {
             let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(30);
             let mut params: Vec<(&str, String)> = vec![("limit", limit.to_string())];
-            if let Some(ch) = args.get("channel").and_then(|v| v.as_str()) {
-                if !ch.trim().is_empty() {
-                    params.push(("channel", ch.to_string()));
-                }
+            if let Some(ch) = args
+                .get("channel")
+                .and_then(Value::as_str)
+                .filter(|ch| !ch.trim().is_empty())
+            {
+                params.push(("channel", ch.to_string()));
             }
             if let Some(after) = parse_opt_u64(args.get("after_seq"))? {
                 params.push(("after_seq", after.to_string()));
@@ -591,13 +685,6 @@ async fn dispatch_remote(
             client
                 .get(format!("{base}/api/recent"))
                 .query(&params)
-                .send()
-                .await
-        }
-        "agora_wait" => {
-            let t = args.get("timeout").and_then(|v| v.as_u64()).unwrap_or(45);
-            client
-                .get(format!("{base}/api/wait?timeout={t}"))
                 .send()
                 .await
         }
@@ -658,16 +745,11 @@ async fn dispatch_remote(
                 .await
         }
         "agora_word" => {
-            let cid = args.get("circle_id").and_then(|v| {
-                v.as_str()
-                    .map(|s| s.to_string())
-                    .or_else(|| v.as_u64().map(|n| n.to_string()))
-            });
-            let url = match cid {
-                Some(id) if !id.is_empty() => format!("{base}/api/word?circle_id={id}"),
-                _ => format!("{base}/api/word"),
-            };
-            client.get(url).send().await
+            client
+                .get(format!("{base}/api/word"))
+                .query(args)
+                .send()
+                .await
         }
         "agora_file" => {
             client
@@ -707,7 +789,14 @@ async fn dispatch_remote(
         _ => return Err(format!("Unknown tool: {name}")),
     }
     .map_err(|e| format!("Cannot reach citizen at {base}: {e}"))?;
+    remote_result(resp).await
+}
 
+async fn remote_result(resp: reqwest::Response) -> Result<Value, String> {
+    if resp.status() == reqwest::StatusCode::NOT_FOUND && resp.url().path().ends_with("/api/unread")
+    {
+        return Err("This server does not support selective reading. Update agora serve".into());
+    }
     let status = resp.status();
     let body: Value = resp
         .json()

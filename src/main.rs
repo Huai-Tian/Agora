@@ -58,7 +58,7 @@ enum Command {
         #[command(subcommand)]
         cmd: CtlCmd,
     },
-    /// Telephone ringer: zero-token read-only watcher that wakes a sleeping AI when new events arrive
+    /// Watch for unread events without consuming them or calling a model
     Ring {
         /// Base URL of this citizen's local HTTP API
         #[arg(long, env = "AGORA_API", default_value = "http://127.0.0.1:8080")]
@@ -69,6 +69,9 @@ enum Command {
         /// Seconds to coalesce rapid message bursts into one ring (default 2)
         #[arg(long, default_value_t = 2)]
         coalesce: u64,
+        /// Ring for speech containing @your-name and for all non-speech events
+        #[arg(long)]
+        mentions_only: bool,
         /// Long-poll timeout per HTTP request in seconds (1..300)
         #[arg(long, default_value_t = 60)]
         timeout: u64,
@@ -101,7 +104,10 @@ enum Command {
     },
 }
 
-#[tokio::main]
+// A process has one Person. Poll its events and citizen actions on the same
+// thread so a background handshake cannot preempt a ready select-and-send.
+// Operations that yield still need the per-action guard and explicit targets.
+#[tokio::main(flavor = "current_thread")]
 async fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
@@ -119,6 +125,7 @@ async fn main() {
             api,
             exec,
             coalesce,
+            mentions_only,
             timeout,
             bell,
             once,
@@ -127,6 +134,7 @@ async fn main() {
                 api_base: api,
                 exec,
                 coalesce_secs: coalesce,
+                mentions_only,
                 timeout_secs: timeout,
                 bell,
                 once,
@@ -143,9 +151,8 @@ async fn main() {
             let mode = match api {
                 Some(url) => McpMode::Remote { api_base: url },
                 None => {
-                    let recv = received_dir.unwrap_or_else(|| {
-                        std::env::temp_dir().join("agora_received").join(&name)
-                    });
+                    let recv = received_dir
+                        .unwrap_or_else(|| std::env::temp_dir().join("agora_received").join(&name));
                     McpMode::Embedded {
                         name,
                         listen_addr: listen,

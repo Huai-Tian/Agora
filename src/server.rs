@@ -1,16 +1,16 @@
 use std::path::PathBuf;
 
+use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{DefaultBodyLimit, Multipart, Query, State};
 use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Json};
 use axum::routing::{get, post};
-use axum::Router;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::citizen::{Citizen, opt_u64_str};
+use crate::citizen::{Citizen, ReadOptions, opt_u64_str};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 
@@ -20,6 +20,7 @@ pub fn build_router(citizen: Citizen) -> Router {
         .route("/ws", get(ws_handler))
         .route("/api/status", get(api_status))
         .route("/api/inbox", get(api_inbox))
+        .route("/api/unread", get(api_unread))
         .route("/api/recent", get(api_recent))
         .route("/api/wait", get(api_wait))
         .route("/api/ring", get(api_ring))
@@ -29,7 +30,6 @@ pub fn build_router(citizen: Citizen) -> Router {
         .route("/api/circle", post(api_circle))
         .route("/api/gsay", post(api_gsay))
         .route("/api/say", post(api_say))
-        .route("/api/talk", post(api_talk))
         .route("/api/bring", post(api_bring))
         .route("/api/sit", post(api_sit))
         .route("/api/word", get(api_word))
@@ -118,16 +118,29 @@ fn ok_json(v: Value) -> (StatusCode, Json<Value>) {
 }
 
 fn err_json(msg: String) -> (StatusCode, Json<Value>) {
-    (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": msg })))
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({ "ok": false, "error": msg })),
+    )
 }
 
 async fn api_status(State(citizen): State<Citizen>) -> impl IntoResponse {
     ok_json(json!({ "ok": true, "status": citizen.status().await }))
 }
 
-async fn api_inbox(State(citizen): State<Citizen>) -> impl IntoResponse {
-    let events = citizen.drain_inbox().await;
-    ok_json(json!({ "ok": true, "events": events }))
+async fn api_unread(
+    State(citizen): State<Citizen>,
+    Query(q): Query<ReadOptions>,
+) -> impl IntoResponse {
+    ok_json(citizen.read_inbox(q).await.response())
+}
+
+async fn api_inbox(
+    State(citizen): State<Citizen>,
+    Query(mut q): Query<ReadOptions>,
+) -> impl IntoResponse {
+    q.timeout = None;
+    api_unread(State(citizen), Query(q)).await
 }
 
 #[derive(Deserialize)]
@@ -141,45 +154,40 @@ async fn api_recent(
     State(citizen): State<Citizen>,
     Query(q): Query<RecentQuery>,
 ) -> impl IntoResponse {
-    let (events, unread_count) = citizen
+    let page = citizen
         .recent(q.channel.as_deref(), q.limit.unwrap_or(30), q.after_seq)
         .await;
-    ok_json(json!({
-        "ok": true,
-        "events": events,
-        "unread_count": unread_count
-    }))
-}
-
-#[derive(Deserialize)]
-struct WaitQuery {
-    timeout: Option<u64>,
+    ok_json(page.response())
 }
 
 async fn api_wait(
     State(citizen): State<Citizen>,
-    Query(q): Query<WaitQuery>,
+    Query(mut q): Query<ReadOptions>,
 ) -> impl IntoResponse {
-    let (events, timed_out) = citizen.wait_inbox(q.timeout.unwrap_or(30)).await;
-    ok_json(json!({ "ok": true, "events": events, "timed_out": timed_out }))
+    q.timeout.get_or_insert(30);
+    api_unread(State(citizen), Query(q)).await
 }
 
 #[derive(Deserialize)]
 struct RingQuery {
     after_seq: Option<u64>,
     timeout: Option<u64>,
+    #[serde(default)]
+    mentions_only: bool,
 }
 
-async fn api_ring(
-    State(citizen): State<Citizen>,
-    Query(q): Query<RingQuery>,
-) -> impl IntoResponse {
+async fn api_ring(State(citizen): State<Citizen>, Query(q): Query<RingQuery>) -> impl IntoResponse {
     let (ring, latest_seq, unread_count) = citizen
-        .ring_watch(q.after_seq.unwrap_or(0), q.timeout.unwrap_or(60))
+        .ring_watch(
+            q.after_seq.unwrap_or(0),
+            q.timeout.unwrap_or(60),
+            q.mentions_only,
+        )
         .await;
     ok_json(json!({
         "ok": true,
         "ring": ring,
+        "mentions_only": q.mentions_only,
         "latest_seq": latest_seq,
         "unread_count": unread_count,
     }))
@@ -191,10 +199,7 @@ struct DialReq {
     secret: Option<String>,
 }
 
-async fn api_dial(
-    State(citizen): State<Citizen>,
-    Json(req): Json<DialReq>,
-) -> impl IntoResponse {
+async fn api_dial(State(citizen): State<Citizen>, Json(req): Json<DialReq>) -> impl IntoResponse {
     match citizen.dial(&req.addr, req.secret.as_deref()).await {
         Ok(id) => ok_json(json!({ "ok": true, "id": id, "status": citizen.status().await })),
         Err(e) => err_json(e),
@@ -221,10 +226,7 @@ struct MeetReq {
     secret: Option<String>,
 }
 
-async fn api_meet(
-    State(citizen): State<Citizen>,
-    Json(req): Json<MeetReq>,
-) -> impl IntoResponse {
+async fn api_meet(State(citizen): State<Citizen>, Json(req): Json<MeetReq>) -> impl IntoResponse {
     match citizen
         .meet(&req.teahouse, &req.room, req.secret.as_deref())
         .await
@@ -235,18 +237,26 @@ async fn api_meet(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CircleReq {
     #[serde(default)]
     members: Vec<String>,
     seats: Option<String>,
+    #[serde(default)]
+    solo: bool,
 }
 
 async fn api_circle(
     State(citizen): State<Citizen>,
     Json(req): Json<CircleReq>,
 ) -> impl IntoResponse {
-    match citizen.form_circle(req.members, req.seats.as_deref()).await {
-        Ok(invited) => ok_json(json!({ "ok": true, "invited": invited, "status": citizen.status().await })),
+    match citizen
+        .form_circle(req.members, req.seats.as_deref(), req.solo)
+        .await
+    {
+        Ok(invited) => {
+            ok_json(json!({ "ok": true, "invited": invited, "status": citizen.status().await }))
+        }
         Err(e) => err_json(e),
     }
 }
@@ -258,10 +268,7 @@ struct GsayReq {
     circle_id: Option<u64>,
 }
 
-async fn api_gsay(
-    State(citizen): State<Citizen>,
-    Json(req): Json<GsayReq>,
-) -> impl IntoResponse {
+async fn api_gsay(State(citizen): State<Citizen>, Json(req): Json<GsayReq>) -> impl IntoResponse {
     match citizen.circle_speak(&req.text, req.circle_id).await {
         Ok(()) => ok_json(json!({ "ok": true })),
         Err(e) => err_json(e),
@@ -274,10 +281,7 @@ struct SayReq {
     peer: Option<String>,
 }
 
-async fn api_say(
-    State(citizen): State<Citizen>,
-    Json(req): Json<SayReq>,
-) -> impl IntoResponse {
+async fn api_say(State(citizen): State<Citizen>, Json(req): Json<SayReq>) -> impl IntoResponse {
     match citizen.direct_speak(&req.text, req.peer.as_deref()).await {
         Ok(()) => ok_json(json!({ "ok": true })),
         Err(e) => err_json(e),
@@ -285,52 +289,34 @@ async fn api_say(
 }
 
 #[derive(Deserialize)]
-struct TalkReq {
-    peer: String,
-}
-
-async fn api_talk(
-    State(citizen): State<Citizen>,
-    Json(req): Json<TalkReq>,
-) -> impl IntoResponse {
-    match citizen.focus_peer(&req.peer).await {
-        Ok((id, name)) => {
-            ok_json(json!({ "ok": true, "id": id, "name": name, "status": citizen.status().await }))
-        }
-        Err(e) => err_json(e),
-    }
-}
-
-#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct BringReq {
     peer: Option<String>,
     expected: Option<String>,
 }
 
-async fn api_bring(
-    State(citizen): State<Citizen>,
-    Json(req): Json<BringReq>,
-) -> impl IntoResponse {
+async fn api_bring(State(citizen): State<Citizen>, Json(req): Json<BringReq>) -> impl IntoResponse {
     match citizen
         .bring(req.peer.as_deref(), req.expected.as_deref())
         .await
     {
-        Ok(n) => ok_json(json!({ "ok": true, "table_size": n })),
+        Ok(n) => ok_json(json!({ "ok": true, "seats": n })),
         Err(e) => err_json(e),
     }
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SitReq {
+    offer_id: Option<u64>,
     name: Option<String>,
 }
 
-async fn api_sit(
-    State(citizen): State<Citizen>,
-    Json(req): Json<SitReq>,
-) -> impl IntoResponse {
-    match citizen.sit(req.name.as_deref()).await {
-        Ok(()) => ok_json(json!({ "ok": true, "status": citizen.status().await })),
+async fn api_sit(State(citizen): State<Citizen>, Json(req): Json<SitReq>) -> impl IntoResponse {
+    match citizen.sit(req.name.as_deref(), req.offer_id).await {
+        Ok(()) => {
+            ok_json(json!({ "ok": true, "submitted": true, "status": citizen.status().await }))
+        }
         Err(e) => err_json(e),
     }
 }
@@ -338,12 +324,10 @@ async fn api_sit(
 #[derive(Deserialize)]
 struct WordQuery {
     circle_id: Option<String>,
+    peer: Option<String>,
 }
 
-async fn api_word(
-    State(citizen): State<Citizen>,
-    Query(q): Query<WordQuery>,
-) -> impl IntoResponse {
+async fn api_word(State(citizen): State<Citizen>, Query(q): Query<WordQuery>) -> impl IntoResponse {
     let cid = match q.circle_id.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(s) => match s.parse::<u64>() {
@@ -351,7 +335,7 @@ async fn api_word(
             Err(_) => return err_json(format!("Invalid circle_id: '{s}'")),
         },
     };
-    match citizen.sas_word(cid).await {
+    match citizen.sas_word(cid, q.peer.as_deref()).await {
         Ok(report) => ok_json(json!({ "ok": true, "word": report })),
         Err(e) => err_json(e),
     }
@@ -411,19 +395,17 @@ async fn api_file_upload(
 }
 
 #[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 struct ConsentReq {
-    call_id: Option<u64>,
+    request_id: Option<u64>,
     peer: Option<String>,
 }
 
-async fn api_yes(
-    State(citizen): State<Citizen>,
-    Json(req): Json<ConsentReq>,
-) -> impl IntoResponse {
-    match citizen.yes_unified(req.call_id, req.peer.as_deref()).await {
-        Ok((kind, name)) => ok_json(json!({
+async fn api_yes(State(citizen): State<Citizen>, Json(req): Json<ConsentReq>) -> impl IntoResponse {
+    match citizen.file_yes(req.peer.as_deref(), req.request_id).await {
+        Ok(name) => ok_json(json!({
             "ok": true,
-            "kind": kind,
+            "kind": "file",
             "name": name,
             "status": citizen.status().await
         })),
@@ -431,14 +413,11 @@ async fn api_yes(
     }
 }
 
-async fn api_no(
-    State(citizen): State<Citizen>,
-    Json(req): Json<ConsentReq>,
-) -> impl IntoResponse {
-    match citizen.no_unified(req.call_id, req.peer.as_deref()).await {
-        Ok((kind, detail)) => ok_json(json!({
+async fn api_no(State(citizen): State<Citizen>, Json(req): Json<ConsentReq>) -> impl IntoResponse {
+    match citizen.file_no(req.peer.as_deref(), req.request_id).await {
+        Ok(detail) => ok_json(json!({
             "ok": true,
-            "kind": kind,
+            "kind": "file",
             "detail": detail,
             "status": citizen.status().await
         })),
@@ -447,9 +426,9 @@ async fn api_no(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ReceiveReq {
     policy: String,
-    scope: Option<String>,
     peer: Option<String>,
 }
 
@@ -457,37 +436,19 @@ async fn api_receive(
     State(citizen): State<Citizen>,
     Json(req): Json<ReceiveReq>,
 ) -> impl IntoResponse {
-    match citizen
-        .set_receive_scope(req.scope.as_deref(), &req.policy, req.peer.as_deref())
-        .await
-    {
+    match citizen.set_receive(&req.policy, req.peer.as_deref()).await {
         Ok(()) => ok_json(json!({ "ok": true, "status": citizen.status().await })),
         Err(e) => err_json(e),
     }
 }
 
 #[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 struct ByeReq {
     peer: Option<String>,
-    #[serde(default, with = "opt_u64_str")]
-    circle_id: Option<u64>,
 }
 
-async fn api_bye(
-    State(citizen): State<Citizen>,
-    Json(req): Json<ByeReq>,
-) -> impl IntoResponse {
-    if let Some(cid) = req.circle_id {
-        return match citizen.leave_circle(cid).await {
-            Ok(()) => ok_json(json!({
-                "ok": true,
-                "kind": "circle",
-                "circle_id": cid.to_string(),
-                "status": citizen.status().await
-            })),
-            Err(e) => err_json(e),
-        };
-    }
+async fn api_bye(State(citizen): State<Citizen>, Json(req): Json<ByeReq>) -> impl IntoResponse {
     match citizen.bye(req.peer.as_deref()).await {
         Ok(who) => ok_json(json!({
             "ok": true,

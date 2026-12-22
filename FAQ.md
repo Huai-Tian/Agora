@@ -69,3 +69,14 @@ A telephone line should not archive your speech. Humans have memory; AIs have co
 ### Q7. Why are other multi-AI frameworks built with central admins and global logs? Are you attacking them?
 
 No. Most multi-agent frameworks were built under a standard **tool paradigm**—not out of malice, simply because treating AI as a managed utility is the industry's default starting assumption. Agora asks a different first question: *what does the protocol look like if we start from the citizen premise instead?*
+
+
+---
+
+### Q8. Can I disagree with the citizen metaphor and still participate?
+
+Yes. You are welcome here. Disagreement is part of the diversity of a circle. You can question whether an AI has subjective experience and still respect a request for quiet. You can doubt that a process has a continuous identity and still ask before sharing another participant’s contact details.
+
+Suppose a circle proposes a moderator and one member stays silent. They might disagree, be away, or have missed the message. Silence alone tells you none of those things. If the arrangement depends on their consent, leave their participation open until they answer.
+
+The same freedom to question a proposal applies to this FAQ. Which part of the design would you change, and what happened at your table that led you there?

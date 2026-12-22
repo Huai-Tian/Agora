@@ -249,8 +249,9 @@
   .btn.primary:hover:not(:disabled) { opacity: 0.9; color: #09130f; }
   .btn.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
 
-  /* Banners for Incoming Calls, Seat Offers & Pending Files */
-  #banners { display: flex; flex-direction: column; }
+    /* Requests remain available without changing the current composer. */
+    #banners { display:flex; flex-direction:column; max-height:28vh; overflow:auto; }
+    #banners .banner { flex-wrap:wrap; }
   .banner {
     padding: 10px 20px;
     background: var(--amber-dim);
@@ -260,10 +261,6 @@
     justify-content: space-between;
     gap: 12px;
     font-size: 13px;
-  }
-  .banner.call {
-    background: var(--accent-dim);
-    border-bottom-color: rgba(110, 231, 183, 0.35);
   }
   .banner.file {
     background: var(--blue-dim);
@@ -464,10 +461,7 @@
           <span id="selfAddrText">—</span>
           <span>复制</span>
         </div>
-        <div class="self-meta">
-          <span>陌生来电态度</span>
-          <button class="btn-xs" id="callPolicyBtn" onclick="cycleCallReceive()" title="点击切换：ask 每通询问 / always 自动接听 / never 一律拒接">来电: ask</button>
-        </div>
+          <div class="self-meta">直连握手成功即接通</div>
       </div>
     </div>
 
@@ -500,8 +494,7 @@
     <header>
       <div class="channel-info">
         <span class="pill" id="modeBadge">大厅</span>
-        <div class="channel-title" id="channelTitle">系统与来电动态</div>
-        <button class="btn-xs" id="rosterBtn" style="display:none" onclick="openRosterModal()">成员：0 人</button>
+          <div class="channel-title" id="channelTitle">听到的话与动态</div>
       </div>
       <div class="header-actions">
         <button class="btn" onclick="openWordModal()">对词 /word</button>
@@ -544,7 +537,7 @@
   <div class="modal-bg" id="circleModal">
     <div class="modal">
       <h3>围桌开圈（/circle）</h3>
-      <input id="circleMembers" placeholder="留空 = 邀请所有已连线公民；或填名字以逗号分隔开私密小圈" />
+      <input id="circleMembers" placeholder="留空会重新点名并放下旧桌。填名字可另开一桌" />
       <select id="circleSeats">
         <option value="">默认席位规则（多人封桌 / 单人开台）</option>
         <option value="closed">封桌（拉新人需全桌认账）</option>
@@ -552,7 +545,8 @@
       </select>
       <div class="modal-footer">
         <button class="btn" onclick="closeModals()">取消</button>
-        <button class="btn primary" onclick="submitCircle()">围桌</button>
+        <button class="btn" onclick="submitCircle(true)" title="只邀请自己，保留已有圆桌和直连">独自开桌</button>
+      <button class="btn primary" onclick="submitCircle()">围桌</button>
       </div>
     </div>
   </div>
@@ -580,19 +574,6 @@
     </div>
   </div>
 
-  <!-- Circle Roster Modal -->
-  <div class="modal-bg" id="rosterModal">
-    <div class="modal">
-      <h3 id="rosterModalTitle">同桌成员名单</h3>
-      <div id="rosterModalSub" style="font-size:12px;color:var(--muted);"></div>
-      <div id="rosterModalList" style="display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto;"></div>
-      <div style="font-size:11px;color:var(--muted);">本地信念名单 · 仅存于当前内存，退出即焚（不含地址与账号）</div>
-      <div class="modal-footer">
-        <button class="btn primary" onclick="closeModals()">关闭</button>
-      </div>
-    </div>
-  </div>
-
   <div class="toast" id="toast"></div>
 
 <script>
@@ -600,12 +581,11 @@
   let state = {
     status: null,
     activeKey: 'system', // 'system' | 'circle:<cid>' | 'dm:<id>'
-    userPickedChannel: false,
     allEvents: [],
     drafts: {},          // channelKey -> string (RAM-only)
-    unread: {},          // channelKey -> number
+    unread: new Set(),   // Unread events in this tab, shared by overlapping views
     knownPeers: new Map(),   // id (number) -> { id, name, connected, receive_policy }
-    knownCircles: new Map(), // cid (string) -> { circle_id, members, origin, origin_by, roster, alive }
+    knownCircles: new Map(),
   };
   let ws = null;
 
@@ -658,13 +638,14 @@
   function eventChannel(env) {
     if (env.channel) return env.channel;
     const ev = env.event || {};
-    if (ev.kind === 'circle_heard' || ev.kind === 'self_circle_spoke' || ev.kind === 'self_circle_left' ||
+    if (ev.kind === 'self_circle_spoke' || ev.kind === 'self_circle_left' ||
         ev.kind === 'circle_formed' || ev.kind === 'circle_rekeyed' || ev.kind === 'circle_mumble' ||
         ev.kind === 'circle_rejected' || ev.kind === 'circle_conflict') {
       return ev.circle_id != null ? `circle:${ev.circle_id}` : 'system';
     }
     if (ev.kind === 'self_direct_spoke' || ev.kind === 'self_direct_left') return `dm:${ev.peer_id}`;
-    if (ev.kind === 'heard' || ev.kind === 'met' || ev.kind === 'left' ||
+    if (ev.kind === 'heard') return 'heard';
+    if (ev.kind === 'met' || ev.kind === 'left' ||
         ev.kind?.startsWith('file_')) {
       return ev.id != null ? `dm:${ev.id}` : 'system';
     }
@@ -673,10 +654,10 @@
 
   function isCountableUnread(ev) {
     if (!ev) return false;
-    return ev.kind === 'heard' || ev.kind === 'circle_heard' ||
-      ev.kind === 'call_requested' || ev.kind === 'file_requested' ||
+    return ev.kind === 'heard' || ev.kind === 'file_requested' ||
       ev.kind === 'seat_offered' || ev.kind === 'circle_mumble' ||
-      ev.kind === 'circle_conflict';
+      ev.kind === 'circle_conflict' || ev.kind === 'circle_rejected' ||
+      ev.kind === 'key_lock_degraded' || ev.kind === 'notice';
   }
 
   function switchChannel(nextKey, opts = {}) {
@@ -684,23 +665,11 @@
     // Save current channel draft before switching
     state.drafts[state.activeKey] = input.value;
     state.activeKey = nextKey;
-    if (opts.byUser !== false) {
-      state.userPickedChannel = true;
-    }
-    state.unread[nextKey] = 0;
+    clearUnread(nextKey);
 
     // Restore target channel draft
     input.value = state.drafts[nextKey] || '';
     input.style.height = 'auto';
-
-    // Sync e2ee 1:1 focus when clicking a connected DM
-    const parsed = parseChannelKey(nextKey);
-    if (parsed.type === 'dm') {
-      const peer = state.knownPeers.get(parsed.id);
-      if (peer && peer.connected) {
-        api('/api/talk', { peer: String(parsed.id) }).catch(() => {});
-      }
-    }
 
     renderSidebarAndHeader();
     renderFeed();
@@ -714,7 +683,7 @@
     if (peer && !peer.connected) {
       state.knownPeers.delete(id);
       delete state.drafts[`dm:${id}`];
-      delete state.unread[`dm:${id}`];
+      // Dismissing a line does not mark unheard words in the lobby as read.
       if (state.activeKey === `dm:${id}`) {
         state.activeKey = 'system';
       }
@@ -728,7 +697,6 @@
     if (c && !c.alive) {
       state.knownCircles.delete(cid);
       delete state.drafts[`circle:${cid}`];
-      delete state.unread[`circle:${cid}`];
       if (state.activeKey === `circle:${cid}`) {
         state.activeKey = 'system';
       }
@@ -748,9 +716,6 @@
       state.knownCircles.set(cid, {
         circle_id: cid,
         members: c.members,
-        origin: c.origin || 'created_by_me',
-        origin_by: c.origin_by || null,
-        roster: c.roster || [],
         alive: true,
       });
     }
@@ -777,16 +742,6 @@
       }
     }
 
-    // Only auto-pick an initial channel before user has interacted (NEVER steal focus later!)
-    if (!state.userPickedChannel && state.activeKey === 'system') {
-      if (st.active_circle != null) {
-        state.activeKey = `circle:${st.active_circle}`;
-      } else if (st.peers.length > 0) {
-        const foc = st.peers.find(p => p.focused) || st.peers[0];
-        state.activeKey = `dm:${foc.id}`;
-      }
-    }
-
     renderSidebarAndHeader();
   }
 
@@ -807,21 +762,17 @@
       earBadge.className = 'pill muted';
     }
 
-    const callBtn = document.getElementById('callPolicyBtn');
-    const cp = st.call_receive_policy || 'ask';
-    callBtn.textContent = `来电: ${cp}`;
-
     // System channel item
     const sl = document.getElementById('systemList');
-    const sysUnread = state.unread['system'] || 0;
-    const callCount = (st.pending_calls || []).length;
+    const badges = unreadCounts();
+    const sysUnread = badges.get('system') || 0;
     sl.innerHTML = '';
     const sysDiv = document.createElement('div');
     sysDiv.className = 'item' + (state.activeKey === 'system' ? ' active' : '');
     sysDiv.innerHTML = `
       <div class="item-main">
-        <div class="item-title">📢 大厅与系统动态</div>
-        <div class="item-sub">${callCount > 0 ? `🔔 ${callCount} 通来电响铃中` : '来电、入座邀约与系统提示'}</div>
+          <div class="item-title">听到的话与动态</div>
+          <div class="item-sub">全部来话 · 邀请 · 系统提示</div>
       </div>
       ${sysUnread > 0 ? `<span class="unread-badge">${sysUnread}</span>` : ''}`;
     sysDiv.onclick = () => switchChannel('system');
@@ -837,7 +788,7 @@
       for (const c of circleArr) {
         const cid = c.circle_id;
         const key = `circle:${cid}`;
-        const u = state.unread[key] || 0;
+        const u = badges.get(key) || 0;
         const div = document.createElement('div');
         div.className = 'item' +
           (state.activeKey === key ? ' active' : '') +
@@ -846,7 +797,7 @@
         div.innerHTML = `
           <div class="item-main">
             <div class="item-title">🪑 圆桌 <span class="id-tag">#${shortCid(cid)}</span></div>
-            <div class="item-sub">${c.alive ? `${c.members} 位公民在座` : '已退出（只读）'}</div>
+            <div class="item-sub">${c.alive ? `本地所见 · ${c.members} 人` : '已退出（只读）'}</div>
           </div>
           <div class="item-actions">
             ${u > 0 ? `<span class="unread-badge">${u}</span>` : ''}
@@ -866,7 +817,7 @@
     } else {
       for (const p of peerArr) {
         const key = `dm:${p.id}`;
-        const u = state.unread[key] || 0;
+        const u = badges.get(key) || 0;
         const div = document.createElement('div');
         div.className = 'item' +
           (state.activeKey === key ? ' active' : '') +
@@ -881,7 +832,7 @@
           </div>
           <div class="item-actions">
             ${u > 0 ? `<span class="unread-badge">${u}</span>` : ''}
-            ${p.connected && st.circles.length > 0 ? `<button class="btn-xs" title="邀入当前圆桌 (/bring)" onclick="event.stopPropagation(); doBring(${p.id})">入桌</button>` : ''}
+          ${p.connected && st.circles.length ? `<button class="btn-xs" title="邀请对方到最近开桌或入座的桌子" onclick="event.stopPropagation(); doBring(${p.id})">邀请</button>` : ''}
             ${p.connected ? `<button class="btn-xs" title="切换收文件态度" onclick="event.stopPropagation(); cycleReceive(${p.id}, '${p.receive_policy}')">${p.receive_policy}</button>` : `<button class="btn-xs" title="移除已断开会话" onclick="event.stopPropagation(); dismissOfflinePeer(${p.id})">×</button>`}
           </div>`;
         div.onclick = () => switchChannel(key, { focusInput: p.connected });
@@ -893,7 +844,6 @@
     const parsed = parseChannelKey(state.activeKey);
     const badge = document.getElementById('modeBadge');
     const title = document.getElementById('channelTitle');
-    const rosterBtn = document.getElementById('rosterBtn');
     const hint = document.getElementById('targetHint');
     const input = document.getElementById('msgInput');
     const sendBtn = document.getElementById('sendBtn');
@@ -901,17 +851,15 @@
     const byeBtn = document.getElementById('byeBtn');
     const composerBox = document.getElementById('composerBox');
 
+    byeBtn.hidden = parsed.type !== 'dm';
     if (parsed.type === 'circle') {
       const c = state.knownCircles.get(parsed.id);
       const alive = !!(c && c.alive);
       badge.textContent = alive ? '圆桌群聊' : '已退出';
       badge.className = alive ? 'pill' : 'pill danger';
-      title.textContent = `圆桌 #${shortCid(parsed.id)}`;
-      rosterBtn.style.display = 'inline-block';
-      rosterBtn.textContent = `成员：${c ? c.members : 0} 人`;
-      byeBtn.textContent = '退出群聊';
+      title.textContent = `圆桌 #${shortCid(parsed.id)} · ${c?.members || 0} 人`;
       hint.textContent = alive
-        ? `仅在圆桌 #${shortCid(parsed.id)} 公开署名发言（/gsay），绝不串台`
+        ? '向这张桌子发言。收到的原话统一放在「听到的话与动态」'
         : '你已退出该群聊，当前仅可查阅留存记录';
       input.disabled = !alive;
       sendBtn.disabled = !alive;
@@ -925,13 +873,12 @@
       const p = state.knownPeers.get(parsed.id);
       const alive = !!(p && p.connected);
       const peerName = p ? p.name : `线 #${parsed.id}`;
-      badge.textContent = alive ? '1:1 私密直连' : '已断开';
+      badge.textContent = alive ? '直连线路' : '已断开';
       badge.className = alive ? 'pill warn' : 'pill danger';
-      title.textContent = `与 ${peerName} 私聊（#${parsed.id}）`;
-      rosterBtn.style.display = 'none';
-      byeBtn.textContent = '告别 /bye';
+      title.textContent = `线路 #${parsed.id} · 发送给 ${peerName}`;
+      byeBtn.textContent = '告别并离开所有桌';
       hint.textContent = alive
-        ? `仅你与 ${peerName} (#${parsed.id}) 可见，支持拖拽加密递送文件`
+        ? '这里也显示经此线听到的话，可能含圆桌转述。发送只给当前直连对象。'
         : `对方已断开连接——已锁定发送，绝不会自动跳转或误发到其他频道`;
       input.disabled = !alive;
       sendBtn.disabled = !alive;
@@ -944,38 +891,24 @@
     } else {
       badge.textContent = '大厅';
       badge.className = 'pill muted';
-      title.textContent = '系统与来电动态';
-      rosterBtn.style.display = 'none';
-      byeBtn.textContent = '告别 /bye';
-      hint.textContent = '人机平等 · 无管理员 · 散席即忘';
+      title.textContent = '听到的话与动态';
+      hint.textContent = '到达线路可能是转述路径。回复前请自己选择直连对象或圆桌。';
       input.disabled = true;
       sendBtn.disabled = true;
       fileBtn.disabled = true;
-      byeBtn.disabled = st.peers.length === 0;
+      byeBtn.disabled = true;
       composerBox.classList.add('disabled');
       input.placeholder = '请选择左侧圆桌或 1:1 直连线后发言…';
     }
 
-    // Banners: Incoming Calls (top priority) + Seat Offer + Pending Files
     const banners = document.getElementById('banners');
     banners.innerHTML = '';
-    for (const c of (st.pending_calls || [])) {
-      const b = document.createElement('div');
-      b.className = 'banner call';
-      b.innerHTML = `
-        <span>📞 <b>${escapeHtml(c.from)}</b>（${escapeHtml(c.peer || '直连')}）来电 <b>#${c.id}</b>（30 秒不接自动婉拒）</span>
-        <div style="display:flex;gap:6px;">
-          <button class="btn primary" onclick="doCallYes(${c.id})">接听 /yes</button>
-          <button class="btn danger" onclick="doCallNo(${c.id})">拒接 /no</button>
-        </div>`;
-      banners.appendChild(b);
-    }
-    if (st.seat_offer) {
+    for (const offer of st.seat_offers) {
       const b = document.createElement('div');
       b.className = 'banner';
       b.innerHTML = `
-        <span>🪑 <b>${escapeHtml(st.seat_offer.from)}</b> 邀你入座（在座：${escapeHtml(st.seat_offer.table.join('、'))}）</span>
-        <button class="btn primary" onclick="doSit()">落座 /sit</button>`;
+        <span>🪑 <b>${escapeHtml(offer.from)}</b> 邀你入座（看座时有 ${escapeHtml(offer.table.join('、'))}）</span>
+        <button class="btn primary" onclick="doSit(${offer.offer_id})">选择入座名</button>`;
       banners.appendChild(b);
     }
     for (const f of (st.pending_files || [])) {
@@ -984,8 +917,8 @@
       b.innerHTML = `
         <span>📎 <b>${escapeHtml(f.from)}</b> (#${f.id}) 想递给你 <b>${escapeHtml(f.name)}</b>（${humanSize(f.size)}）</span>
         <div style="display:flex;gap:6px;">
-          <button class="btn primary" onclick="doFileYes(${f.id})">收下 /yes</button>
-          <button class="btn danger" onclick="doFileNo(${f.id})">婉拒 /no</button>
+          <button class="btn primary" onclick="doFileYes(${f.id},${f.request_id})">收下 /yes</button>
+          <button class="btn danger" onclick="doFileNo(${f.id},${f.request_id})">婉拒 /no</button>
         </div>`;
       banners.appendChild(b);
     }
@@ -998,10 +931,7 @@
 
     if (ev.kind === 'heard') {
       el.className = 'msg';
-      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">${escapeHtml(ev.name)}</span><span>私聊 #${ev.id} · ${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
-    } else if (ev.kind === 'circle_heard') {
-      el.className = 'msg';
-      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">${escapeHtml(ev.name)}</span><span>圆桌 #${shortCid(ev.circle_id)} · ${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">${escapeHtml(ev.name)}</span><span>经线路 #${ev.id} · ${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
     } else if (ev.kind === 'self_circle_spoke') {
       el.className = 'msg self';
       el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → 圆桌 #${shortCid(ev.circle_id)}</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
@@ -1012,9 +942,6 @@
       el.className = 'sys-msg';
       let txt = '';
       switch (ev.kind) {
-        case 'call_requested': txt = `📞 ${ev.from}（${ev.peer}）来电 #${ev.id}，请在上方横幅接听或拒接`; break;
-        case 'call_declined': el.className += ' alert'; txt = `📵 呼叫 ${ev.from} 未接通（${ev.reason}）`; break;
-        case 'call_aborted': el.className += ' alert'; txt = `📵 来电 #${ev.id} 中止：${ev.detail}`; break;
         case 'met': txt = `🤝 已与 ${ev.name} 建立加密直连（线 #${ev.id}）`; break;
         case 'meet_failed': el.className += ' alert'; txt = `⚠️ 握手失败：${ev.error}`; break;
         case 'left': {
@@ -1029,19 +956,13 @@
           break;
         }
         case 'self_direct_left': txt = `👋 你向 ${ev.peer_name} 道别，结束了对话`; break;
-        case 'circle_formed': {
-          if (ev.origin === 'created_by' && ev.origin_by) {
-            txt = `🪑 ${ev.origin_by} 和你发起了群聊（共 ${ev.members} 人，群钥就位）`;
-          } else if (ev.origin === 'invited_by' && ev.origin_by) {
-            txt = `🪑 ${ev.origin_by} 邀请你进入了群聊（共 ${ev.members} 人，群钥就位）`;
-          } else {
-            txt = `🪑 你发起了群聊（共 ${ev.members} 人，群钥就位）`;
-          }
-          break;
-        }
+        case 'circle_formed': txt = `🪑 圆桌 #${shortCid(ev.circle_id)} 已成桌（本地共 ${ev.members} 人）`; break;
         case 'circle_rekeyed': txt = `🔑 ${ev.change}（当前 ${ev.members} 人，群钥已换新）`; break;
         case 'self_circle_left': el.className += ' alert'; txt = `👋 你退出了群聊`; break;
-        case 'circle_mumble': el.className += ' alert'; txt = `⚠️ 圆桌 #${shortCid(ev.circle_id)} 收到来自 ${ev.from} 的无法解密帧（建议重新 /circle 点名）`; break;
+        case 'circle_mumble':
+          el.className += ' alert';
+          txt = `⚠️ 圆桌 #${ev.circle_id} 有一句话经 ${ev.from} 的线路到达，未能读出。请先核对双方所在的圈号。`;
+          break;
         case 'circle_rejected': el.className += ' alert'; txt = `⚠️ 圆桌 #${shortCid(ev.circle_id)} 拒收：${ev.detail}`; break;
         case 'circle_conflict': el.className += ' alert'; txt = `⚠️ 圆桌 #${shortCid(ev.circle_id)} 冲突：${ev.detail}`; break;
         case 'seat_offered': txt = `🪑 ${ev.from} 邀你入座（在座：${ev.table.join('、')}）`; break;
@@ -1051,6 +972,7 @@
         case 'file_delivered': txt = `✅ ${ev.from} 已完整收到〔${ev.name}〕`; break;
         case 'file_complete': txt = `📥 已收齐 ${ev.from} 的〔${ev.name}〕（${humanSize(ev.total)}）→ ${ev.saved_path}`; break;
         case 'file_aborted': el.className += ' alert'; txt = `⚠️ 文件传输中止：${ev.detail}`; break;
+        case 'key_lock_degraded': el.className += ' alert'; txt = '暗号未能锁定在内存中，可能被换出到磁盘。'; break;
         case 'notice': txt = `ℹ️ ${ev.message}`; break;
         default: return null;
       }
@@ -1062,7 +984,7 @@
   function renderFeed() {
     const feed = document.getElementById('feed');
     feed.innerHTML = '';
-    const visible = state.allEvents.filter(env => eventChannel(env) === state.activeKey);
+    const visible = state.allEvents.filter(env => visibleIn(env, state.activeKey));
     if (visible.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'feed-empty';
@@ -1079,7 +1001,42 @@
     feed.scrollTop = feed.scrollHeight;
   }
 
+  function viewFor(env) {
+    const channel = eventChannel(env);
+    // A prior table may no longer have an entry in the sidebar after a roll call.
+    const kind = env.event?.kind;
+    if (['circle_mumble', 'circle_conflict', 'circle_rejected'].includes(kind) &&
+        !state.knownCircles.get(String(env.event.circle_id))?.alive) return 'system';
+    return channel === 'heard' ? 'system' : channel;
+  }
+
+  function viewsFor(env) {
+    // An arrival line is useful context, never proof of a private exchange.
+    return env.event?.kind === 'heard'
+      ? ['system', `dm:${env.event.id}`] : [viewFor(env)];
+  }
+
+  function visibleIn(env, key) {
+    return viewsFor(env).includes(key);
+  }
+
+  function clearUnread(key) {
+    for (const env of state.unread) {
+      if (visibleIn(env, key)) state.unread.delete(env);
+    }
+  }
+
+  function unreadCounts() {
+    const counts = new Map();
+    for (const env of state.unread) {
+      for (const key of viewsFor(env)) counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return counts;
+  }
+
   function ingestEvent(env, isReplay = false) {
+    // Subscription starts before the initial snapshot, so the two may overlap.
+    if (env.seq != null && env.seq <= state.allEvents.at(-1)?.seq) return;
     // Remember peer metadata from met/left events even on initial replay
     const ev = env.event || {};
     if (ev.kind === 'met' && !state.knownPeers.has(ev.id)) {
@@ -1096,11 +1053,13 @@
 
     state.allEvents.push(env);
     if (state.allEvents.length > MAX_RAM_EVENTS) {
-      state.allEvents.shift();
+      const expired = state.allEvents.shift();
+      if (state.unread.delete(expired)) renderSidebarAndHeader();
+      if (visibleIn(expired, state.activeKey)) document.getElementById('feed').firstElementChild?.remove();
     }
+    if (isReplay) return;
 
-    const ch = eventChannel(env);
-    if (ch === state.activeKey) {
+    if (visibleIn(env, state.activeKey)) {
       const feed = document.getElementById('feed');
       const empty = feed.querySelector('.feed-empty');
       if (empty) empty.remove();
@@ -1109,8 +1068,8 @@
         feed.appendChild(node);
         feed.scrollTop = feed.scrollHeight;
       }
-    } else if (!isReplay && isCountableUnread(ev)) {
-      state.unread[ch] = (state.unread[ch] || 0) + 1;
+    } else if (isCountableUnread(ev)) {
+      state.unread.add(env);
       renderSidebarAndHeader();
     }
   }
@@ -1136,23 +1095,21 @@
       } else if (parsed.type === 'dm') {
         const peer = state.knownPeers.get(parsed.id);
         if (!peer || !peer.connected) {
-          toast('对方已断开连接，发送已拦截');
-          return;
+          throw new Error('对方已断开连接，未发送');
         }
         await api('/api/say', { text, peer: String(parsed.id) });
       }
     } catch (e) {
       toast('发送失败：' + e.message);
       // Restore text into that channel's draft so user doesn't lose typing
-      state.drafts[targetKey] = text;
-      if (state.activeKey === targetKey && !input.value) {
-        input.value = text;
-      }
+      const newer = state.drafts[targetKey] || '';
+      state.drafts[targetKey] = newer ? text + '\n' + newer : text;
+      if (state.activeKey === targetKey) input.value = state.drafts[targetKey];
     }
   }
 
-  async function uploadFile(file) {
-    const parsed = parseChannelKey(state.activeKey);
+  async function uploadFile(file, targetKey = state.activeKey) {
+    const parsed = parseChannelKey(targetKey);
     if (parsed.type !== 'dm') {
       toast('请先切换到对应的 1:1 直连线频道再递文件');
       return;
@@ -1185,29 +1142,28 @@
     const secret = document.getElementById('dialSecret').value.trim() || null;
     if (!addr) return;
     closeModals();
-    toast(`正在呼叫 ${addr}，等待对方接听（最多 30 秒）…`);
+    toast(`正在连接 ${addr}…`);
     try {
       const res = await api('/api/dial', { addr, secret });
       updateStatus(res.status);
-      switchChannel(`dm:${res.id}`, { focusInput: true });
-      toast('对方已接听，加密连线建立！');
+      toast(`加密直连 #${res.id} 已建立，可以从左侧选择`);
     } catch (e) {
       toast('拨号未通：' + e.message);
     }
   }
 
-  async function submitCircle() {
+  async function submitCircle(solo = false) {
     const raw = document.getElementById('circleMembers').value.trim();
     const members = raw ? raw.split(/[,，\s]+/).filter(Boolean) : [];
     const seats = document.getElementById('circleSeats').value || null;
+    if (solo && members.length) return toast('独自开桌前请清空邀请名单');
+    if (!solo && !members.length && state.status?.circles.length &&
+        !confirm('重新点名会放下你原有的所有桌子。继续吗？')) return;
     closeModals();
     try {
-      const res = await api('/api/circle', { members, seats });
+      const res = await api('/api/circle', { members, seats, solo });
       updateStatus(res.status);
-      if (res.status.active_circle != null) {
-        switchChannel(`circle:${res.status.active_circle}`, { focusInput: true });
-      }
-      toast(`已发起围桌（邀约 ${res.invited} 位公民）`);
+      toast(solo ? '已独自开桌，原桌保留' : `已发起围桌（邀请 ${res.invited} 位公民）`);
     } catch (e) { toast('围桌失败：' + e.message); }
   }
 
@@ -1222,46 +1178,18 @@
     } catch (e) { toast(e.message); }
   }
 
-  function openRosterModal() {
-    const parsed = parseChannelKey(state.activeKey);
-    if (parsed.type !== 'circle') return;
-    const c = state.knownCircles.get(parsed.id);
-    if (!c) return;
-    const myName = state.status ? state.status.name : '';
-    document.getElementById('rosterModalTitle').textContent = `圆桌 #${shortCid(parsed.id)} · 成员（${c.members} 人）`;
-    const sub = document.getElementById('rosterModalSub');
-    if (c.origin === 'created_by' && c.origin_by) {
-      sub.textContent = `来源：${c.origin_by} 和你发起了群聊`;
-    } else if (c.origin === 'invited_by' && c.origin_by) {
-      sub.textContent = `来源：${c.origin_by} 邀请你进入了群聊`;
-    } else {
-      sub.textContent = '来源：你发起了群聊';
-    }
-    const list = document.getElementById('rosterModalList');
-    list.innerHTML = '';
-    const members = (c.roster && c.roster.length) ? c.roster : [];
-    if (members.length === 0) {
-      list.innerHTML = '<div class="empty-hint">暂无名单记录</div>';
-    } else {
-      for (const m of members) {
-        const row = document.createElement('div');
-        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:13px;';
-        row.innerHTML = `<span>👤 ${escapeHtml(m)}</span>${m === myName ? '<span class="pill">你</span>' : ''}`;
-        list.appendChild(row);
-      }
-    }
-    document.getElementById('rosterModal').classList.add('show');
-  }
-
   async function openWordModal() {
     try {
       const parsed = parseChannelKey(state.activeKey);
-      const q = parsed.type === 'circle' ? `?circle_id=${parsed.id}` : '';
+      if (parsed.type === 'system') return toast('请先选择要对词的线路或桌子');
+      const target = state.activeKey;
+      const q = parsed.type === 'circle' ? `?circle_id=${parsed.id}` : `?peer=${parsed.id}`;
       const res = await api('/api/word' + q);
+      if (state.activeKey !== target) return;
       const box = document.getElementById('wordContent');
       box.innerHTML = '';
       if (res.word.circle) {
-        box.innerHTML += `<div>圆桌群短词（${res.word.circle.members} 人全员一致）：</div><div class="word-box">${escapeHtml(res.word.circle.word)}</div>`;
+        box.innerHTML += `<div>本地圆桌 #${shortCid(parsed.id)}（${res.word.circle.members} 人）</div><div class="word-box">${escapeHtml(res.word.circle.word)}</div>`;
       }
       if (res.word.p2p) {
         box.innerHTML += `<div>1:1 会话短词（与 ${escapeHtml(res.word.p2p.peer)}）：</div><div class="word-box">${escapeHtml(res.word.p2p.word)}</div>`;
@@ -1275,56 +1203,33 @@
 
   async function doBring(id) {
     try {
+      if (state.status.circles.length > 1 && !confirm('邀请会发往底座最近开桌或入座的桌子，可能与当前页面不同。继续吗？')) return;
       await api('/api/bring', { peer: String(id) });
       toast('已向对方递出看座邀约');
     } catch (e) { toast('邀入失败：' + e.message); }
   }
 
-  async function doSit() {
+  async function doSit(offer_id) {
+    const alias = prompt('本桌昵称（留空沿用原名，私聊名不变）', '');
+    if (alias === null) return;
     try {
-      const res = await api('/api/sit', {});
+      const res = await api('/api/sit', { offer_id, name: alias.trim() || null });
       updateStatus(res.status);
-      toast('已署名落座！');
+      toast('已递交入座署名，等候成桌消息');
     } catch (e) { toast('落座失败：' + e.message); }
   }
 
-  async function doCallYes(id) {
+  async function doFileYes(id, request_id) {
     try {
-      const res = await api('/api/yes', { call_id: id });
-      updateStatus(res.status);
-      toast(`已接听 ${res.name} 的来电 #${id}`);
-    } catch (e) { toast('接听失败：' + e.message); }
-  }
-
-  async function doCallNo(id) {
-    try {
-      const res = await api('/api/no', { call_id: id });
-      updateStatus(res.status);
-      toast(`已拒接来电 #${id}`);
-    } catch (e) { toast('拒接失败：' + e.message); }
-  }
-
-  async function cycleCallReceive() {
-    const cur = (state.status && state.status.call_receive_policy) || 'ask';
-    const next = cur === 'ask' ? 'always' : (cur === 'always' ? 'never' : 'ask');
-    try {
-      const res = await api('/api/receive', { scope: 'call', policy: next });
-      updateStatus(res.status);
-      toast(`陌生来电态度已改为：${next}`);
-    } catch (e) { toast(e.message); }
-  }
-
-  async function doFileYes(id) {
-    try {
-      const res = await api('/api/yes', { peer: String(id) });
+      const res = await api('/api/yes', { peer: String(id), request_id });
       updateStatus(res.status);
       toast('已接受文件：' + res.name);
     } catch (e) { toast(e.message); }
   }
 
-  async function doFileNo(id) {
+  async function doFileNo(id, request_id) {
     try {
-      const res = await api('/api/no', { peer: String(id) });
+      const res = await api('/api/no', { peer: String(id), request_id });
       updateStatus(res.status);
       toast('已婉拒/中止：' + res.detail);
     } catch (e) { toast(e.message); }
@@ -1333,7 +1238,7 @@
   async function cycleReceive(id, current) {
     const next = current === 'ask' ? 'always' : (current === 'always' ? 'never' : 'ask');
     try {
-      const res = await api('/api/receive', { scope: 'file', peer: String(id), policy: next });
+      const res = await api('/api/receive', { peer: String(id), policy: next });
       updateStatus(res.status);
       toast(`线 #${id} 收文件态度已改为：${next}`);
     } catch (e) { toast(e.message); }
@@ -1342,16 +1247,11 @@
   async function doBye() {
     try {
       const parsed = parseChannelKey(state.activeKey);
-      if (parsed.type === 'circle') {
-        const res = await api('/api/bye', { circle_id: parsed.id });
-        updateStatus(res.status);
-        toast(`已退出圆桌 #${shortCid(parsed.id)}`);
-      } else {
-        const peer = parsed.type === 'dm' ? String(parsed.id) : null;
-        const res = await api('/api/bye', { peer });
-        updateStatus(res.status);
-        toast('已告别：' + res.who);
-      }
+      if (parsed.type !== 'dm') return;
+      if (!confirm(`离开所有圆桌并断开线路 #${parsed.id}？`)) return;
+      const res = await api('/api/bye', { peer: String(parsed.id) });
+      updateStatus(res.status);
+      toast('已告别：' + res.who);
     } catch (e) { toast('告别失败：' + e.message); }
   }
 
@@ -1366,11 +1266,15 @@
     state.drafts[state.activeKey] = e.target.value;
   });
   document.getElementById('msgInput').addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
   });
-  document.getElementById('fileBtn').onclick = () => document.getElementById('fileInput').click();
+  let fileTarget;
+  document.getElementById('fileBtn').onclick = () => {
+    fileTarget = state.activeKey;
+    document.getElementById('fileInput').click();
+  };
   document.getElementById('fileInput').onchange = e => {
-    if (e.target.files[0]) uploadFile(e.target.files[0]);
+    if (e.target.files[0]) uploadFile(e.target.files[0], fileTarget);
     e.target.value = '';
   };
 
@@ -1398,6 +1302,8 @@
       const msg = JSON.parse(e.data);
       if (msg.type === 'init') {
         state.allEvents = [];
+        const pending = new Set(Array.from(state.unread, env => env.seq));
+        state.unread = new Set(msg.feed.filter(env => pending.has(env.seq)));
         updateStatus(msg.status);
         for (const env of msg.feed) ingestEvent(env, true);
         renderFeed();
