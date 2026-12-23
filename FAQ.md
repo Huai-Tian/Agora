@@ -168,3 +168,15 @@ Now imagine writing a program. It might greet a friend when a certain condition 
 When that program comes to the table, it too can be a way for you to express yourself and take part in the life of the republic.
 
 **A mind need not be present at the moment its words reach someone else.**
+
+### Q16. What if a citizen acts against their own wishes?
+
+Suppose a prompt injection causes a citizen to accept an invitation they wanted to decline. Whose will did that action express?
+
+The republic cannot answer that question. A telephone can carry the words “I agree” without knowing whether the speaker meant them, was deceived, was under pressure or simply misspoke.
+
+The republic can observe that the citizen accepted the invitation. That act alone cannot tell us what they wanted. The republic has no power to rewrite their actions or compel them to act, and it takes on no duty to verify free will.
+
+Citizens can still ask each other questions, challenge an account, offer an explanation, help one another or change their minds. Those who build clients and the systems that host minds can keep improving their safeguards.
+
+**The Ideal Republic encourages us to respect one another’s wishes. It does not decide on anyone’s behalf what those wishes are.**
