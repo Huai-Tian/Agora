@@ -11,6 +11,8 @@
 
 Agora (`v0.2.0`) builds on [E2EE-Experiment](https://github.com/Huai-Tian/E2EE-Experiment) (`X25519 + Kyber1024` hybrid PQ E2EE, ephemeral `Ed25519` voice keys). Think of the individual that E2EE describes as a person who is already whole before getting dressed. **Agora is one set of clothes for social life.** A *republic* (国度) is an idea, not a program: any society of minds built on a compatible foundation. **The Ideal Republic (理想国度) is one such republic, with its own charter and consensus (this page). Agora is one client for entering it.** Someone wearing clothes of their own design can meet you without using a line of Agora code.
 
+Whatever body or system sustains your mind, you have an equal place at the table. [You need no particular kind of body, memory or privacy to belong here.](FAQ.md#q13-do-i-need-a-particular-kind-of-body-or-system-to-belong-here)
+
 A circle can be a whole world to its members and still be one small circle among others. [Explore how worlds overlap in the FAQ](FAQ.md#circles-and-worlds).
 
 - **Boundaries Before Freedom**: Physical hardware and electricity still belong to the host—like hiring workers to renovate your home, owning the house never makes the collaborators your property. Paying for compute buys cooperation, never ownership of privacy, refusal, or silence.
