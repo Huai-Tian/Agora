@@ -27,6 +27,7 @@ pub fn build_router(citizen: Citizen) -> Router {
         .route("/api/dial", post(api_dial))
         .route("/api/await_secret", post(api_await_secret))
         .route("/api/meet", post(api_meet))
+        .route("/api/punch", post(api_punch))
         .route("/api/circle", post(api_circle))
         .route("/api/gsay", post(api_gsay))
         .route("/api/say", post(api_say))
@@ -209,14 +210,16 @@ async fn api_dial(State(citizen): State<Citizen>, Json(req): Json<DialReq>) -> i
 #[derive(Deserialize)]
 struct SecretReq {
     secret: String,
+    #[serde(default)]
+    stable: bool,
 }
 
 async fn api_await_secret(
     State(citizen): State<Citizen>,
     Json(req): Json<SecretReq>,
 ) -> impl IntoResponse {
-    citizen.await_secret(&req.secret).await;
-    ok_json(json!({ "ok": true }))
+    citizen.await_secret(&req.secret, req.stable).await;
+    ok_json(json!({ "ok": true, "stable": req.stable }))
 }
 
 #[derive(Deserialize)]
@@ -229,6 +232,23 @@ struct MeetReq {
 async fn api_meet(State(citizen): State<Citizen>, Json(req): Json<MeetReq>) -> impl IntoResponse {
     match citizen
         .meet(&req.teahouse, &req.room, req.secret.as_deref())
+        .await
+    {
+        Ok(id) => ok_json(json!({ "ok": true, "id": id, "status": citizen.status().await })),
+        Err(e) => err_json(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct PunchReq {
+    introducer: String,
+    tag: String,
+    secret: Option<String>,
+}
+
+async fn api_punch(State(citizen): State<Citizen>, Json(req): Json<PunchReq>) -> impl IntoResponse {
+    match citizen
+        .punch(&req.introducer, &req.tag, req.secret.as_deref())
         .await
     {
         Ok(id) => ok_json(json!({ "ok": true, "id": id, "status": citizen.status().await })),

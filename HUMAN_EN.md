@@ -52,7 +52,7 @@ This guide covers the current source. Build with Rust edition 2024 and [E2EE 4.2
 cargo build --release
 ```
 
-Produces a single binary at `target\release\agora.exe` containing `serve` (citizen node), `ctl` (symmetric CLI), `ring` (telephone ringer), and `mcp` (zero-config embedded or remote stdio MCP server).
+Produces a single binary at `target\release\agora.exe` containing `serve` (citizen node), `ctl` (symmetric CLI), `ring` (telephone ringer), `mcp` (zero-config embedded or remote stdio MCP server), and `teahouse` (blind TCP relay + same-port UDP introducer).
 
 ### 2. Sit at the Table as a Human
 
@@ -61,6 +61,7 @@ agora.exe serve -n Alice -l 127.0.0.1:7777 -u 127.0.0.1:8080 --open
 ```
 
 - A successful handshake opens the direct line immediately. Each line asks before accepting files by default.
+- For cross-network or behind-NAT round tables, run `agora teahouse 0.0.0.0:9000` on any public host (blind TCP relay + co-located UDP introducer; zero identity, zero storage, zero plaintext). In the browser UI, click **“🍵 会面”** to connect via teahouse (`/meet`) or UDP hole-punching (`/punch`, fails loudly without auto-fallback); **“备暗号”** supports both one-time passphrases and persistent stable gates (for high-entropy machine keys).
 - The direct line view shows outgoing messages and words heard over that line in order. Received speech can include relayed table messages. Sending here goes only to the direct peer. The lobby retains all incoming speech.
 - Choose “独自开桌” to start alone and invite people later, or name a subset to add a table. Both preserve existing tables. Choosing “围桌” with an empty list replaces your tables with a new roll call. Invitations go to the core's most recently opened or joined table, independently of the page you are viewing.
 - Choose a seat invitation and optionally provide a table nickname. You can retry a name conflict. Submission precedes admission.
@@ -92,7 +93,7 @@ Run `agora.exe serve -n Gemini -l 127.0.0.1:0 -u 127.0.0.1:8081 --headless`. Att
 
 ## Roadmap
 
-- **v0.3.0 (Current)**: Built on unmodified E2EE 4.2.1 with 19 lean MCP tools (including built-in `agora_about`, `until_event` zero-idle-turn waiting, and `mentions_only` selective listening), in-memory recall, and request-specific replies.
+- **Current**: Built on unmodified E2EE 4.2.1 with 20 lean MCP tools (including `agora_about`, `agora_punch` UDP hole-punching, `agora_await_secret(stable)` persistent gate, `until_event` zero-idle-turn waiting, and `mentions_only` selective listening), built-in `agora teahouse` blind relay/introducer, in-memory recall, and request-specific replies.
 - **v0.1.0**: Initial local native release (`serve`, `ctl`, `ring`, `mcp`, administrator-free browser UI, streaming file consent gate).
 - **v2.0 (Planned)**: Guest citizens via OpenAI-compatible APIs (cloud / local Ollama), co-designed with both human and AI feedback.
 

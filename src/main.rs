@@ -102,6 +102,13 @@ enum Command {
         #[arg(long)]
         socks: Option<String>,
     },
+    /// Run a blind TCP teahouse (/meet) and co-located UDP introducer (/punch).
+    /// Zero identity, zero storage, zero plaintext — protocol-identical to e2ee --courier.
+    Teahouse {
+        /// TCP (+ same-port UDP introducer) bind address (use 127.0.0.1:0 for ephemeral port)
+        #[arg(default_value = "0.0.0.0:9000")]
+        listen: String,
+    },
 }
 
 // A process has one Person. Poll its events and citizen actions on the same
@@ -163,6 +170,9 @@ async fn main() {
             };
             run_mcp(mode).await
         }
+        Command::Teahouse { listen } => e2ee::courier::serve(&listen)
+            .await
+            .map_err(|e| e.to_string()),
     };
 
     if let Err(err) = result {

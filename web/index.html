@@ -415,6 +415,10 @@
     outline: none;
   }
   .modal input:focus { border-color: var(--accent); }
+  .modal input[type="checkbox"] { width: auto; padding: 0; accent-color: var(--accent); cursor: pointer; }
+  .modal-check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+  .modal-hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .section-actions { display: flex; gap: 6px; }
   .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
   .word-box {
     font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -481,7 +485,10 @@
       <div>
         <div class="section-head">
           <span>直连线 · 1:1</span>
-          <button class="btn-xs" onclick="openDialModal()">+ 拨号</button>
+          <span class="section-actions">
+            <button class="btn-xs" onclick="openMeetModal()" title="经茶馆中继或介绍人打洞跨网会面">🍵 会面</button>
+            <button class="btn-xs" onclick="openDialModal()">+ 拨号</button>
+          </span>
         </div>
         <div class="item-list" id="peerList"></div>
       </div>
@@ -533,6 +540,25 @@
     </div>
   </div>
 
+  <!-- Meet / Punch Modal -->
+  <div class="modal-bg" id="meetModal">
+    <div class="modal">
+      <h3>跨网会面（茶馆 / 打洞）</h3>
+      <select id="meetMode" onchange="syncMeetModal()">
+        <option value="meet">🍵 茶馆中继（/meet · TCP 盲转，稳妥）</option>
+        <option value="punch">🥊 介绍人打洞（/punch · UDP 直连，不自动回退）</option>
+      </select>
+      <input id="meetAddr" placeholder="茶馆地址（IP:PORT），例如 1.2.3.4:9000" />
+      <input id="meetTarget" placeholder="双方约定的数字房号，例如 8888" />
+      <input id="meetSecret" placeholder="可选：接头暗号（双方一致才握手）" />
+      <div class="modal-hint" id="meetHint">茶馆只认房号接线，全程端到端密文，无身份、无留存。</div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModals()">取消</button>
+        <button class="btn primary" id="meetSubmitBtn" onclick="submitMeet()">进茶馆</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Circle Modal -->
   <div class="modal-bg" id="circleModal">
     <div class="modal">
@@ -555,7 +581,11 @@
   <div class="modal-bg" id="awaitModal">
     <div class="modal">
       <h3>备好切口（/await）</h3>
-      <input id="awaitSecretInput" placeholder="下一位来客必须对上的暗号（一次有效）" />
+      <input id="awaitSecretInput" placeholder="来客必须对上的暗号" />
+      <label class="modal-check">
+        <input type="checkbox" id="awaitStable" />
+        <span>常备门禁（不随首位来客失效；请使用高熵随机密钥）</span>
+      </label>
       <div class="modal-footer">
         <button class="btn" onclick="closeModals()">取消</button>
         <button class="btn primary" onclick="submitAwait()">备好</button>
@@ -1211,6 +1241,20 @@
   }
 
   function openDialModal() { document.getElementById('dialModal').classList.add('show'); document.getElementById('dialAddr').focus(); }
+  function syncMeetModal() {
+    const punch = document.getElementById('meetMode').value === 'punch';
+    document.getElementById('meetAddr').placeholder = punch
+      ? '介绍人地址（IP:PORT，与茶馆同端口）'
+      : '茶馆地址（IP:PORT），例如 1.2.3.4:9000';
+    document.getElementById('meetTarget').placeholder = punch
+      ? '双方约定的打洞标签，例如 tea-room-1'
+      : '双方约定的数字房号，例如 8888';
+    document.getElementById('meetHint').textContent = punch
+      ? '介绍人仅互递公网地址后退场，通信不经中继。墙太严时响亮报错，不自动回退茶馆。'
+      : '茶馆只认房号接线，全程端到端密文，无身份、无留存。';
+    document.getElementById('meetSubmitBtn').textContent = punch ? '开始打洞' : '进茶馆';
+  }
+  function openMeetModal() { syncMeetModal(); document.getElementById('meetModal').classList.add('show'); document.getElementById('meetAddr').focus(); }
   function openCircleModal() { document.getElementById('circleModal').classList.add('show'); document.getElementById('circleMembers').focus(); }
   function openAwaitModal() { document.getElementById('awaitModal').classList.add('show'); document.getElementById('awaitSecretInput').focus(); }
   function closeModals() { document.querySelectorAll('.modal-bg').forEach(m => m.classList.remove('show')); }
@@ -1227,6 +1271,34 @@
       toast(`加密直连 #${res.id} 已建立，可以从左侧选择`);
     } catch (e) {
       toast('拨号未通：' + e.message);
+    }
+  }
+
+  async function submitMeet() {
+    const mode = document.getElementById('meetMode').value;
+    const addr = document.getElementById('meetAddr').value.trim();
+    const target = document.getElementById('meetTarget').value.trim();
+    const secret = document.getElementById('meetSecret').value.trim() || null;
+    if (!addr || !target) return toast(mode === 'punch' ? '请填写介绍人地址和标签' : '请填写茶馆地址和数字房号');
+    closeModals();
+    if (mode === 'punch') {
+      toast(`正在经介绍人 ${addr} 打洞（标签 ${target}）…`);
+      try {
+        const res = await api('/api/punch', { introducer: addr, tag: target, secret });
+        updateStatus(res.status);
+        toast(`打洞直连 #${res.id} 已建立，可以从左侧选择`);
+      } catch (e) {
+        toast('打洞未通：' + e.message);
+      }
+      return;
+    }
+    toast(`正在经茶馆 ${addr}（房号 ${target}）会面…`);
+    try {
+      const res = await api('/api/meet', { teahouse: addr, room: target, secret });
+      updateStatus(res.status);
+      toast(`茶馆加密线路 #${res.id} 已建立，可以从左侧选择`);
+    } catch (e) {
+      toast('茶馆会面失败：' + e.message);
     }
   }
 
@@ -1247,12 +1319,14 @@
 
   async function submitAwait() {
     const secret = document.getElementById('awaitSecretInput').value.trim();
+    const stable = Boolean(document.getElementById('awaitStable').checked);
     if (!secret) return;
     closeModals();
     try {
-      await api('/api/await_secret', { secret });
+      await api('/api/await_secret', { secret, stable });
       document.getElementById('awaitSecretInput').value = '';
-      toast('已备好一次性切口');
+      document.getElementById('awaitStable').checked = false;
+      toast(stable ? '已立起常备门禁' : '已备好一次性切口');
     } catch (e) { toast(e.message); }
   }
 

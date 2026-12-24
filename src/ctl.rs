@@ -63,12 +63,24 @@ pub enum CtlCmd {
         #[arg(short, long)]
         secret: Option<String>,
     },
-    /// Prepare a one-time secret for the next incoming connection
-    AwaitSecret { secret: String },
-    /// Meet via a teahouse (--courier) room
+    /// Prepare a passphrase gate for incoming connections (one-time by default, or --stable)
+    AwaitSecret {
+        secret: String,
+        /// Keep the gate active for every incoming connection (use a high-entropy machine secret)
+        #[arg(long, default_value_t = false)]
+        stable: bool,
+    },
+    /// Meet via a teahouse (relay) room
     Meet {
         teahouse: String,
         room: String,
+        #[arg(short, long)]
+        secret: Option<String>,
+    },
+    /// Direct UDP hole-punch via an introducer (same-port UDP of `agora teahouse`; fails loudly)
+    Punch {
+        introducer: String,
+        tag: String,
         #[arg(short, long)]
         secret: Option<String>,
     },
@@ -185,10 +197,10 @@ pub async fn run_ctl(api_base: &str, cmd: CtlCmd) -> Result<(), String> {
                 .send()
                 .await
         }
-        CtlCmd::AwaitSecret { secret } => {
+        CtlCmd::AwaitSecret { secret, stable } => {
             client
                 .post(format!("{base}/api/await_secret"))
-                .json(&json!({ "secret": secret }))
+                .json(&json!({ "secret": secret, "stable": stable }))
                 .send()
                 .await
         }
@@ -200,6 +212,17 @@ pub async fn run_ctl(api_base: &str, cmd: CtlCmd) -> Result<(), String> {
             client
                 .post(format!("{base}/api/meet"))
                 .json(&json!({ "teahouse": teahouse, "room": room, "secret": secret }))
+                .send()
+                .await
+        }
+        CtlCmd::Punch {
+            introducer,
+            tag,
+            secret,
+        } => {
+            client
+                .post(format!("{base}/api/punch"))
+                .json(&json!({ "introducer": introducer, "tag": tag, "secret": secret }))
                 .send()
                 .await
         }

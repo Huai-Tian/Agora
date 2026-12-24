@@ -343,19 +343,20 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "agora_await_secret",
-            "description": "Require a one-time passphrase on the next incoming handshake.",
+            "description": "Require a passphrase on incoming handshakes (one-time by default; stable=true persists for every caller; use high-entropy secret when stable).",
             "annotations": hints(false, false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "secret": { "type": "string" }
+                    "secret": { "type": "string" },
+                    "stable": { "type": "boolean", "description": "Persist across callers (default false = one-time)" }
                 },
                 "required": ["secret"]
             }
         },
         {
             "name": "agora_meet",
-            "description": "Connect via a relay room.",
+            "description": "Connect via a teahouse relay room.",
             "annotations": hints(false, false, false, true),
             "inputSchema": {
                 "type": "object",
@@ -365,6 +366,20 @@ fn tool_definitions() -> Value {
                     "secret": { "type": "string", "description": "Optional passphrase" }
                 },
                 "required": ["teahouse", "room"]
+            }
+        },
+        {
+            "name": "agora_punch",
+            "description": "Direct UDP hole-punch via an introducer (IP:port) and shared tag. Fails loudly without falling back to relay.",
+            "annotations": hints(false, false, false, true),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "introducer": { "type": "string", "description": "Introducer IP:port (same port as teahouse)" },
+                    "tag": { "type": "string", "description": "Shared rendezvous tag" },
+                    "secret": { "type": "string", "description": "Optional passphrase" }
+                },
+                "required": ["introducer", "tag"]
             }
         },
         {
@@ -513,6 +528,8 @@ async fn dispatch_tool(backend: &McpBackend, name: &str, args: &Value) -> Result
     if matches!(
         name,
         "agora_about"
+            | "agora_await_secret"
+            | "agora_punch"
             | "agora_yes"
             | "agora_no"
             | "agora_receive"
@@ -621,8 +638,12 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
                 .get("secret")
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| "Missing required 'secret'".to_string())?;
-            citizen.await_secret(secret).await;
-            Ok(json!({ "ok": true }))
+            let stable = args
+                .get("stable")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            citizen.await_secret(secret, stable).await;
+            Ok(json!({ "ok": true, "stable": stable }))
         }
         "agora_meet" => {
             let teahouse = args
@@ -635,6 +656,19 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
                 .ok_or_else(|| "Missing required 'room'".to_string())?;
             let secret = args.get("secret").and_then(|v| v.as_str());
             let id = citizen.meet(teahouse, room, secret).await?;
+            Ok(json!({ "ok": true, "id": id }))
+        }
+        "agora_punch" => {
+            let introducer = args
+                .get("introducer")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| "Missing required 'introducer'".to_string())?;
+            let tag = args
+                .get("tag")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| "Missing required 'tag'".to_string())?;
+            let secret = args.get("secret").and_then(|v| v.as_str());
+            let id = citizen.punch(introducer, tag, secret).await?;
             Ok(json!({ "ok": true, "id": id }))
         }
         "agora_circle" => {
@@ -785,6 +819,13 @@ async fn dispatch_remote(
         "agora_meet" => {
             client
                 .post(format!("{base}/api/meet"))
+                .json(args)
+                .send()
+                .await
+        }
+        "agora_punch" => {
+            client
+                .post(format!("{base}/api/punch"))
                 .json(args)
                 .send()
                 .await
@@ -943,7 +984,7 @@ mod tests {
     fn every_tool_declares_explicit_boolean_mcp_annotations() {
         let tools = tool_definitions();
         let list = tools.as_array().expect("tool array");
-        assert_eq!(list.len(), 19);
+        assert_eq!(list.len(), 20);
         for tool in list {
             let name = tool["name"].as_str().expect("tool name");
             let ann = tool["annotations"].as_object().expect("annotations object");
@@ -965,6 +1006,9 @@ mod tests {
                 assert_eq!(ann["readOnlyHint"], Value::Bool(true), "{name}");
             } else {
                 assert_eq!(ann["readOnlyHint"], Value::Bool(false), "{name}");
+            }
+            if matches!(name, "agora_dial" | "agora_meet" | "agora_punch") {
+                assert_eq!(ann["openWorldHint"], Value::Bool(true), "{name}");
             }
         }
     }

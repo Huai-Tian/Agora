@@ -65,6 +65,7 @@ jobs:
           for t in \
             tests/test_attention.py \
             tests/test_circle_mute.py \
+            tests/test_cross_network.py \
             tests/test_duplicate_names.py \
             tests/test_http_attention.py \
             tests/test_listening.py \

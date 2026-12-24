@@ -1131,8 +1131,12 @@ impl Citizen {
         }
     }
 
-    pub async fn await_secret(&self, secret: &str) {
-        self.person.expect_secret(secret.as_bytes()).await;
+    pub async fn await_secret(&self, secret: &str, stable: bool) {
+        if stable {
+            self.person.expect_secret_stable(secret.as_bytes()).await;
+        } else {
+            self.person.expect_secret(secret.as_bytes()).await;
+        }
     }
 
     pub async fn meet(
@@ -1153,6 +1157,30 @@ impl Citizen {
             _ => self
                 .person
                 .meet_at_teahouse(teahouse, room_id)
+                .await
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub async fn punch(
+        &self,
+        introducer: &str,
+        tag: &str,
+        secret: Option<&str>,
+    ) -> Result<u64, String> {
+        let tag = tag.trim();
+        if tag.is_empty() {
+            return Err("Punch tag must not be empty".to_string());
+        }
+        match secret {
+            Some(s) if !s.is_empty() => self
+                .person
+                .punch_secret(introducer, tag, Some(s.as_bytes()))
+                .await
+                .map_err(|e| e.to_string()),
+            _ => self
+                .person
+                .punch(introducer, tag)
                 .await
                 .map_err(|e| e.to_string()),
         }
