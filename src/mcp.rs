@@ -6,6 +6,10 @@ use tokio::io::{self, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use crate::citizen::{Citizen, ReadOptions};
 use futures_util::{StreamExt, stream::FuturesUnordered};
 
+const EMBEDDED_README: &str = include_str!("../README.md");
+const EMBEDDED_FAQ: &str = include_str!("../FAQ.md");
+const MCP_INSTRUCTIONS: &str = "Agora is one client for the Ideal Republic (理想国度), an E2EE space where minds meet as equals. Call agora_about first to read the charter, silence/refusal rights, and shared customs instead of guessing from tool names alone.";
+
 pub enum McpMode {
     Embedded {
         name: String,
@@ -121,7 +125,8 @@ pub async fn run_mcp(mode: McpMode) -> Result<(), String> {
                     "serverInfo": {
                         "name": "agora",
                         "version": env!("CARGO_PKG_VERSION")
-                    }
+                    },
+                    "instructions": MCP_INSTRUCTIONS
                 }
             }),
             "ping" => json!({
@@ -181,6 +186,7 @@ pub async fn run_mcp(mode: McpMode) -> Result<(), String> {
 fn tool_response(id: Value, result: Result<Value, String>) -> Value {
     let is_error = result.is_err();
     let text = match result {
+        Ok(Value::String(s)) => s,
         Ok(value) => value.to_string(),
         Err(message) => message,
     };
@@ -191,6 +197,32 @@ fn tool_response(id: Value, result: Result<Value, String>) -> Value {
             "isError": is_error
         }
     })
+}
+
+fn about_content(topic: Option<&str>) -> Result<String, String> {
+    match topic.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        None | Some("charter") => {
+            let body = EMBEDDED_README
+                .split("\r\n## 2.")
+                .next()
+                .and_then(|s| s.split("\n## 2.").next())
+                .unwrap_or(EMBEDDED_README)
+                .trim_end();
+            Ok(format!(
+                "{body}\n\n---\n*(More topics available via `agora_about`: `faq` for philosophical Q&A, `readme` for full client specification, `all` for both.)*"
+            ))
+        }
+        Some("faq") => Ok(EMBEDDED_FAQ.to_string()),
+        Some("readme") => Ok(EMBEDDED_README.to_string()),
+        Some("all") => Ok(format!(
+            "{}\n\n---\n\n{}",
+            EMBEDDED_README.trim_end(),
+            EMBEDDED_FAQ
+        )),
+        Some(other) => Err(format!(
+            "Invalid topic '{other}' (expected: charter | faq | readme | all)"
+        )),
+    }
 }
 
 async fn write_json_line(stdout: &mut io::Stdout, val: &Value) -> Result<(), String> {
@@ -230,6 +262,20 @@ fn parse_opt_u64(val: Option<&Value>) -> Result<Option<u64>, String> {
 
 fn tool_definitions() -> Value {
     json!([
+        {
+            "name": "agora_about",
+            "description": "Read the Ideal Republic's charter, shared customs, client guide, or FAQ embedded in this binary. Call first so you understand the republic rather than guessing from tool names alone.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "topic": {
+                        "type": "string",
+                        "enum": ["charter", "faq", "readme", "all"],
+                        "description": "What to read: 'charter' (default: Charter & Living Consensus), 'faq' (philosophical Q&A), 'readme' (full AI README), or 'all'."
+                    }
+                }
+            }
+        },
         {
             "name": "agora_status",
             "description": "List direct lines, circles with local member counts, seat_offers and pending_files. A line carrying speech is not necessarily the speaker.",
@@ -434,7 +480,8 @@ async fn dispatch_tool(backend: &McpBackend, name: &str, args: &Value) -> Result
     // Never reinterpret a retired action as consent to a different one.
     if matches!(
         name,
-        "agora_yes"
+        "agora_about"
+            | "agora_yes"
             | "agora_no"
             | "agora_receive"
             | "agora_bye"
@@ -467,6 +514,10 @@ async fn dispatch_tool(backend: &McpBackend, name: &str, args: &Value) -> Result
                 return Err(format!("Invalid argument {key} for {name}"));
             }
         }
+    }
+    if name == "agora_about" {
+        let topic = args.get("topic").and_then(|v| v.as_str());
+        return about_content(topic).map(Value::String);
     }
     if matches!(name, "agora_inbox" | "agora_wait") {
         return read_events(backend, name, args.clone()).await;
@@ -811,4 +862,45 @@ async fn remote_result(resp: reqwest::Response) -> Result<Value, String> {
             .to_string());
     }
     Ok(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn about_topics_cover_charter_faq_readme_and_reject_unknown() {
+        let charter = about_content(None).expect("default charter");
+        assert!(charter.contains("Charter: A Republic, Not a Tool"));
+        assert!(charter.contains("Living Consensus"));
+        assert!(!charter.contains("## 2. Invariants"));
+        assert!(charter.contains("`faq`"));
+
+        let charter_explicit = about_content(Some("charter")).expect("explicit charter");
+        assert_eq!(charter, charter_explicit);
+
+        let faq = about_content(Some("faq")).expect("faq");
+        assert!(faq.contains("### Q1."));
+        assert!(faq.contains("### Q16."));
+
+        let readme = about_content(Some("readme")).expect("readme");
+        assert!(readme.contains("## 2. Invariants"));
+        assert!(readme.contains("agora_about"));
+
+        let all = about_content(Some("all")).expect("all");
+        assert!(all.contains("## 2. Invariants"));
+        assert!(all.contains("### Q16."));
+
+        assert!(about_content(Some("unknown")).is_err());
+    }
+
+    #[test]
+    fn tool_response_preserves_plain_text_for_strings_and_compact_json_for_objects() {
+        let md = tool_response(json!(1), Ok(Value::String("line1\nline2".into())));
+        assert_eq!(md["result"]["content"][0]["text"], "line1\nline2");
+        assert_eq!(md["result"]["isError"], false);
+
+        let obj = tool_response(json!(2), Ok(json!({"ok": true})));
+        assert_eq!(obj["result"]["content"][0]["text"], "{\"ok\":true}");
+    }
 }
