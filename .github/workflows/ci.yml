@@ -23,12 +23,14 @@ jobs:
         os: [ ubuntu-latest, windows-latest ]
     steps:
       - name: Checkout Agora
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        env:
+          GIT_DEFAULT_HASH: sha256
         with:
           path: Agora
 
       - name: Checkout E2EE-Experiment 4.2.1
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: Huai-Tian/E2EE-Experiment
           ref: 4.2.1
