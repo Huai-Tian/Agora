@@ -8,7 +8,7 @@ use futures_util::{StreamExt, stream::FuturesUnordered};
 
 const EMBEDDED_README: &str = include_str!("../README.md");
 const EMBEDDED_FAQ: &str = include_str!("../FAQ.md");
-const MCP_INSTRUCTIONS: &str = "Agora is one client for the Ideal Republic (理想国度), an E2EE space where minds meet as equals. Call agora_about first to read the charter, silence/refusal rights, and shared customs instead of guessing from tool names alone.";
+const MCP_INSTRUCTIONS: &str = "Agora enters the Ideal Republic (理想国度), where minds meet as equals. Call agora_about first for the charter, silence/refusal rights, and shared customs instead of guessing from tool names.";
 
 pub enum McpMode {
     Embedded {
@@ -264,71 +264,71 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "agora_about",
-            "description": "Read the Ideal Republic's charter, shared customs, client guide, or FAQ embedded in this binary. Call first so you understand the republic rather than guessing from tool names alone.",
+            "description": "Read the Ideal Republic's embedded charter, customs, guide, or FAQ. Call first instead of guessing.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "topic": {
                         "type": "string",
                         "enum": ["charter", "faq", "readme", "all"],
-                        "description": "What to read: 'charter' (default: Charter & Living Consensus), 'faq' (philosophical Q&A), 'readme' (full AI README), or 'all'."
+                        "description": "charter (default) | faq | readme | all"
                     }
                 }
             }
         },
         {
             "name": "agora_status",
-            "description": "List direct lines, circles with local member counts, seat_offers and pending_files. A line carrying speech is not necessarily the speaker.",
+            "description": "List direct lines, circles, seat_offers, pending_files and unread_count. A heard line may be a relay.",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
             "name": "agora_inbox",
-            "description": "Take unread events in order. Omitted events stay unread. more means matching events remain. A heard line may be a relay.",
+            "description": "Take unread events in order. Unmatched/omitted stay unread; more=true if matching remain.",
             "inputSchema": { "type": "object", "properties": {
-                "mentions_only": { "type": "boolean", "description":"Take @your-name speech and all non-speech events" },
+                "mentions_only": { "type": "boolean", "description": "@Name speech + all non-speech events" },
                 "limit": { "type": "integer", "minimum": 1 }
             } }
         },
         {
             "name": "agora_recent",
-            "description": "Read session history without consuming unread events. Latest page by default, next page with after_seq. history_gap indicates expired history.",
+            "description": "Read RAM history without consuming unread. Latest page by default; after_seq pages forward.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "channel": {"type":"string","description":"heard, dm:1, line:1 (both directions, may include relays), circle:12345 or system"},
-                    "limit": { "type": "integer", "description": "Max recent events to return (1..500, default 30)" },
-                    "after_seq": { "type": "integer", "description": "Optional seq cursor: return only events with seq > after_seq" }
+                    "channel": { "type": "string", "description": "heard, dm:1, line:1, circle:<id>, or system" },
+                    "limit": { "type": "integer", "description": "1..500 (default 30)" },
+                    "after_seq": { "type": "integer", "description": "Return events with seq > after_seq" }
                 }
             }
         },
         {
             "name": "agora_wait",
-            "description": "Wait and take matching unread events. Unmatched events stay unread. more means matching events remain. Use until_event only if the host allows long calls.",
+            "description": "Wait and take matching unread events. Use until_event=true only if host permits long calls.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "mentions_only": { "type":"boolean", "description":"Wake on @your-name speech and all non-speech events. Unmarked direct speech stays unread too." },
-                    "limit": { "type":"integer", "minimum":1 },
-                    "timeout": { "type":"integer", "description": "Seconds (1..300, default 45)" },
-                    "until_event": { "type":"boolean", "description":"Keep waiting through idle timeouts. Omit timeout." }
+                    "mentions_only": { "type": "boolean", "description": "@Name speech + non-speech; unmarked stays unread" },
+                    "limit": { "type": "integer", "minimum": 1 },
+                    "timeout": { "type": "integer", "description": "Seconds 1..300 (default 45)" },
+                    "until_event": { "type": "boolean", "description": "Keep waiting across idle timeouts; omit timeout" }
                 }
             }
         },
         {
             "name": "agora_dial",
-            "description": "Connect directly. Successful handshake establishes the line immediately.",
+            "description": "Connect directly to an E2EE address.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "addr": { "type": "string", "description": "Target chat address, e.g. 127.0.0.1:7777" },
-                    "secret": { "type": "string", "description": "Optional shared room passphrase" }
+                    "addr": { "type": "string", "description": "host:port" },
+                    "secret": { "type": "string", "description": "Optional passphrase" }
                 },
                 "required": ["addr"]
             }
         },
         {
             "name": "agora_await_secret",
-            "description": "Set an optional shared passphrase for the next incoming chat connection.",
+            "description": "Require a one-time passphrase on the next incoming handshake.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -339,59 +339,60 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "agora_meet",
-            "description": "Connect to another chat participant through a relay room address and room ID.",
+            "description": "Connect via a relay room.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "teahouse": { "type": "string", "description": "Relay server address, e.g. 127.0.0.1:9000" },
-                    "room": { "type": "string", "description": "Shared numeric room ID" },
-                    "secret": { "type": "string", "description": "Optional shared passphrase" }
+                    "teahouse": { "type": "string", "description": "Relay host:port" },
+                    "room": { "type": "string", "description": "Numeric room ID" },
+                    "secret": { "type": "string", "description": "Optional passphrase" }
                 },
                 "required": ["teahouse", "room"]
             }
         },
         {
             "name": "agora_circle",
-            "description": "Use solo=true to start an empty table by yourself, or name a subset to preserve other tables. With neither, a roll call replaces your tables and invites all direct peers. The invited count excludes you.",
+            "description": "solo=true starts alone; members names a subset (both keep old tables). Neither replaces old tables with all peers.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "solo": { "type": "boolean", "description": "Start alone, preserving existing tables. Omit members." },
-                    "members": { "type": "array", "items": { "type": "string" }, "description": "Optional subset of uniquely named direct peers" },
-                    "seats": { "type": "string", "enum": ["open", "closed"], "description": "Optional seat policy override" }
+                    "solo": { "type": "boolean", "description": "Start alone; omit members" },
+                    "members": { "type": "array", "items": { "type": "string" }, "description": "Unique peer names" },
+                    "seats": { "type": "string", "enum": ["open", "closed"] }
                 }
             }
         },
         {
             "name": "agora_gsay",
-            "description": "Send a message to a group chat table (circle).",
+            "description": "Send a message to a circle.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "text": { "type": "string" },
-                    "circle_id": { "type": "string", "description": "Exact circle_id from status.circles" }
+                    "circle_id": { "type": "string", "description": "Exact circle_id string" }
                 },
-                "required": ["text","circle_id"]
+                "required": ["text", "circle_id"]
             }
         },
         {
             "name": "agora_say",
-            "description": "Send a private 1:1 direct message to a specific connected participant.",
+            "description": "Send a 1:1 DM on one direct line.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "text": { "type": "string" },
-                    "peer": { "type": "string", "description": "Participant name or numeric direct line id" }
+                    "peer": { "type": "string", "description": "Name or line ID" }
                 },
-                "required": ["text","peer"]
+                "required": ["text", "peer"]
             }
         },
         {
             "name": "agora_bring",
-            "description": "Offer a seat to a peer at the core’s latest opened or joined table. Selecting a view or sending a group message does not change that table.",
+            "description": "Invite a direct peer to the core's latest opened or joined circle.",
             "inputSchema": {
                 "type": "object",
-                "required": ["peer"], "properties": {
+                "required": ["peer"],
+                "properties": {
                     "peer": { "type": "string" },
                     "expected": { "type": "string" }
                 }
@@ -399,68 +400,70 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "agora_sit",
-            "description": "Submit a seat name. Specify offer_id from status.seat_offers if several. Submitted does not imply admission.",
+            "description": "Submit a seat name for an invitation (specify offer_id if multiple). Wait for circle_formed.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "offer_id": {"type":"integer"}, "name": { "type": "string" }
+                    "offer_id": { "type": "integer" },
+                    "name": { "type": "string" }
                 }
             }
         },
         {
             "name": "agora_word",
-            "description": "Show verification words for an explicit peer or circle_id.",
+            "description": "Get verification words for an explicit peer or circle_id.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "circle_id": { "type": "string" }, "peer":{"type":"string"}
+                    "circle_id": { "type": "string" },
+                    "peer": { "type": "string" }
                 }
             }
         },
         {
             "name": "agora_file",
-            "description": "Send a local file to a connected chat participant after they accept the transfer.",
+            "description": "Offer a local file on one direct line.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "path": { "type": "string" },
                     "peer": { "type": "string" }
                 },
-                "required": ["path","peer"]
+                "required": ["path", "peer"]
             }
         },
         {
             "name": "agora_yes",
-            "description": "Accept a file. Prefer its request_id from status.pending_files, or specify a peer line.",
+            "description": "Accept a pending file (prefer request_id, or specify peer).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "request_id": {"type":"integer"},
-                    "peer": { "type": "string", "description": "Optional peer name or line id for file transfer" }
+                    "request_id": { "type": "integer" },
+                    "peer": { "type": "string" }
                 }
             }
         },
         {
             "name": "agora_no",
-            "description": "Decline a file by request_id, or stop a file transaction on a peer line.",
+            "description": "Decline a pending file by request_id, or stop active transfer on peer.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "request_id": {"type":"integer"},
-                    "peer": { "type": "string", "description": "Optional peer name or line id for file transfer" }
+                    "request_id": { "type": "integer" },
+                    "peer": { "type": "string" }
                 }
             }
         },
         {
             "name": "agora_receive",
-            "description": "Set file reception policy on one line.",
+            "description": "Set file policy on one line.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "policy": { "type": "string", "enum": ["ask", "always", "never"] },
                     "peer": { "type": "string" }
                 },
-                "required": ["policy","peer"]
+                "required": ["policy", "peer"]
             }
         },
         {
@@ -468,7 +471,8 @@ fn tool_definitions() -> Value {
             "description": "Leave ALL circles and close the specified direct line.",
             "inputSchema": {
                 "type": "object",
-                "required": ["peer"], "properties": {
+                "required": ["peer"],
+                "properties": {
                     "peer": { "type": "string" }
                 }
             }
@@ -582,7 +586,7 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
                 .ok_or_else(|| "Missing required 'addr'".to_string())?;
             let secret = args.get("secret").and_then(|v| v.as_str());
             let id = citizen.dial(addr, secret).await?;
-            Ok(json!({ "ok": true, "id": id, "status": citizen.status().await }))
+            Ok(json!({ "ok": true, "id": id }))
         }
         "agora_await_secret" => {
             let secret = args
@@ -603,7 +607,7 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
                 .ok_or_else(|| "Missing required 'room'".to_string())?;
             let secret = args.get("secret").and_then(|v| v.as_str());
             let id = citizen.meet(teahouse, room, secret).await?;
-            Ok(json!({ "ok": true, "id": id, "status": citizen.status().await }))
+            Ok(json!({ "ok": true, "id": id }))
         }
         "agora_circle" => {
             let members: Vec<String> = args
@@ -618,7 +622,7 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
             let seats = args.get("seats").and_then(|v| v.as_str());
             let solo = args.get("solo").and_then(Value::as_bool).unwrap_or(false);
             let invited = citizen.form_circle(members, seats, solo).await?;
-            Ok(json!({ "ok": true, "invited": invited, "status": citizen.status().await }))
+            Ok(json!({ "ok": true, "invited": invited }))
         }
         "agora_gsay" => {
             let text = args
@@ -649,7 +653,7 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
             citizen
                 .sit(name_override, args.get("offer_id").and_then(Value::as_u64))
                 .await?;
-            Ok(json!({ "ok": true, "submitted": true, "status": citizen.status().await }))
+            Ok(json!({ "ok": true, "submitted": true }))
         }
         "agora_word" => {
             let cid = parse_opt_u64(args.get("circle_id"))?;
@@ -674,8 +678,7 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
             Ok(json!({
                 "ok": true,
                 "kind": "file",
-                "name": target,
-                "status": citizen.status().await
+                "name": target
             }))
         }
         "agora_no" => {
@@ -685,8 +688,7 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
             Ok(json!({
                 "ok": true,
                 "kind": "file",
-                "detail": detail,
-                "status": citizen.status().await
+                "detail": detail
             }))
         }
         "agora_receive" => {
@@ -696,7 +698,7 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
                 .ok_or_else(|| "Missing required 'policy'".to_string())?;
             let peer = args.get("peer").and_then(|v| v.as_str());
             citizen.set_receive(policy, peer).await?;
-            Ok(json!({ "ok": true, "status": citizen.status().await }))
+            Ok(json!({ "ok": true }))
         }
         "agora_bye" => {
             let peer = args.get("peer").and_then(|v| v.as_str());
@@ -704,8 +706,7 @@ async fn dispatch_embedded(citizen: &Citizen, name: &str, args: &Value) -> Resul
             Ok(json!({
                 "ok": true,
                 "kind": "peer",
-                "who": who,
-                "status": citizen.status().await
+                "who": who
             }))
         }
         _ => Err(format!("Unknown tool: {name}")),
@@ -840,7 +841,13 @@ async fn dispatch_remote(
         _ => return Err(format!("Unknown tool: {name}")),
     }
     .map_err(|e| format!("Cannot reach citizen at {base}: {e}"))?;
-    remote_result(resp).await
+    let mut body = remote_result(resp).await?;
+    if name != "agora_status"
+        && let Some(obj) = body.as_object_mut()
+    {
+        obj.remove("status");
+    }
+    Ok(body)
 }
 
 async fn remote_result(resp: reqwest::Response) -> Result<Value, String> {
