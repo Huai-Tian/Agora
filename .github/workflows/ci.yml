@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    steps:
+      - name: Checkout Agora
+        uses: actions/checkout@v4
+        with:
+          path: Agora
+
+      - name: Checkout E2EE-Experiment 4.2.1
+        uses: actions/checkout@v4
+        with:
+          repository: Huai-Tian/E2EE-Experiment
+          ref: 4.2.1
+          path: E2EE-Experiment
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Agora -> target
+
+      - name: Run Rust unit tests (locked)
+        working-directory: Agora
+        run: cargo test --locked
+
+      - name: Build debug binary for integration tests (locked)
+        working-directory: Agora
+        run: cargo build --locked
+
+      - name: Run Python MCP / HTTP / CLI integration tests
+        working-directory: Agora
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${RUNNER_OS:-}" = "Windows" ]; then
+            PY=python
+          else
+            PY=python3
+          fi
+          for t in \
+            tests/test_attention.py \
+            tests/test_circle_mute.py \
+            tests/test_duplicate_names.py \
+            tests/test_http_attention.py \
+            tests/test_listening.py \
+            tests/test_repeated_offer.py \
+            tests/test_solo.py; do
+            echo "=== $t ==="
+            "$PY" "$t"
+          done
+
+      - name: Run browser UI state tests
+        working-directory: Agora
+        run: node tests/web_attention.cjs
