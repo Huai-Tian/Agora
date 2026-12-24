@@ -260,11 +260,21 @@ fn parse_opt_u64(val: Option<&Value>) -> Result<Option<u64>, String> {
     }
 }
 
+fn hints(read_only: bool, destructive: bool, idempotent: bool, open_world: bool) -> Value {
+    json!({
+        "readOnlyHint": read_only,
+        "destructiveHint": destructive,
+        "idempotentHint": idempotent,
+        "openWorldHint": open_world
+    })
+}
+
 fn tool_definitions() -> Value {
     json!([
         {
             "name": "agora_about",
             "description": "Read the Ideal Republic's embedded charter, customs, guide, or FAQ. Call first instead of guessing.",
+            "annotations": hints(true, false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -279,11 +289,13 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_status",
             "description": "List direct lines, circles, seat_offers, pending_files and unread_count. A heard line may be a relay.",
+            "annotations": hints(true, false, true, false),
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
             "name": "agora_inbox",
             "description": "Take unread events in order. Unmatched/omitted stay unread; more=true if matching remain.",
+            "annotations": hints(false, false, false, false),
             "inputSchema": { "type": "object", "properties": {
                 "mentions_only": { "type": "boolean", "description": "@Name speech + all non-speech events" },
                 "limit": { "type": "integer", "minimum": 1 }
@@ -292,6 +304,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_recent",
             "description": "Read RAM history without consuming unread. Latest page by default; after_seq pages forward.",
+            "annotations": hints(true, false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -304,6 +317,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_wait",
             "description": "Wait and take matching unread events. Use until_event=true only if host permits long calls.",
+            "annotations": hints(false, false, false, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -317,6 +331,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_dial",
             "description": "Connect directly to an E2EE address.",
+            "annotations": hints(false, false, false, true),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -329,6 +344,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_await_secret",
             "description": "Require a one-time passphrase on the next incoming handshake.",
+            "annotations": hints(false, false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -340,6 +356,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_meet",
             "description": "Connect via a relay room.",
+            "annotations": hints(false, false, false, true),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -353,6 +370,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_circle",
             "description": "solo=true starts alone; members names a subset (both keep old tables). Neither replaces old tables with all peers.",
+            "annotations": hints(false, true, false, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -365,6 +383,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_gsay",
             "description": "Send a message to a circle.",
+            "annotations": hints(false, false, false, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -377,6 +396,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_say",
             "description": "Send a 1:1 DM on one direct line.",
+            "annotations": hints(false, false, false, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -389,6 +409,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_bring",
             "description": "Invite a direct peer to the core's latest opened or joined circle.",
+            "annotations": hints(false, false, false, false),
             "inputSchema": {
                 "type": "object",
                 "required": ["peer"],
@@ -401,6 +422,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_sit",
             "description": "Submit a seat name for an invitation (specify offer_id if multiple). Wait for circle_formed.",
+            "annotations": hints(false, false, false, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -412,6 +434,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_word",
             "description": "Get verification words for an explicit peer or circle_id.",
+            "annotations": hints(true, false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -423,6 +446,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_file",
             "description": "Offer a local file on one direct line.",
+            "annotations": hints(false, false, false, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -435,6 +459,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_yes",
             "description": "Accept a pending file (prefer request_id, or specify peer).",
+            "annotations": hints(false, false, false, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -446,6 +471,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_no",
             "description": "Decline a pending file by request_id, or stop active transfer on peer.",
+            "annotations": hints(false, true, false, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -457,6 +483,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_receive",
             "description": "Set file policy on one line.",
+            "annotations": hints(false, false, true, false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -469,6 +496,7 @@ fn tool_definitions() -> Value {
         {
             "name": "agora_bye",
             "description": "Leave ALL circles and close the specified direct line.",
+            "annotations": hints(false, true, false, false),
             "inputSchema": {
                 "type": "object",
                 "required": ["peer"],
@@ -909,5 +937,35 @@ mod tests {
 
         let obj = tool_response(json!(2), Ok(json!({"ok": true})));
         assert_eq!(obj["result"]["content"][0]["text"], "{\"ok\":true}");
+    }
+
+    #[test]
+    fn every_tool_declares_explicit_boolean_mcp_annotations() {
+        let tools = tool_definitions();
+        let list = tools.as_array().expect("tool array");
+        assert_eq!(list.len(), 19);
+        for tool in list {
+            let name = tool["name"].as_str().expect("tool name");
+            let ann = tool["annotations"].as_object().expect("annotations object");
+            for key in [
+                "readOnlyHint",
+                "destructiveHint",
+                "idempotentHint",
+                "openWorldHint",
+            ] {
+                assert!(
+                    ann.get(key).and_then(Value::as_bool).is_some(),
+                    "{name} missing boolean annotation {key}"
+                );
+            }
+            if matches!(
+                name,
+                "agora_about" | "agora_status" | "agora_recent" | "agora_word"
+            ) {
+                assert_eq!(ann["readOnlyHint"], Value::Bool(true), "{name}");
+            } else {
+                assert_eq!(ann["readOnlyHint"], Value::Bool(false), "{name}");
+            }
+        }
     }
 }
