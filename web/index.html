@@ -625,8 +625,21 @@
     return s.length > 6 ? s.slice(-6) : s;
   }
 
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  function dom(tag, props, children) {
+    const node = document.createElement(tag);
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (v !== undefined && v !== null) node[k] = v;
+      }
+    }
+    if (children) {
+      for (const ch of children) {
+        if (ch !== undefined && ch !== null && ch !== false) {
+          node.appendChild(typeof ch === 'string' ? dom('span', { textContent: ch }) : ch);
+        }
+      }
+    }
+    return node;
   }
 
   function parseChannelKey(key) {
@@ -766,76 +779,106 @@
     const sl = document.getElementById('systemList');
     const badges = unreadCounts();
     const sysUnread = badges.get('system') || 0;
-    sl.innerHTML = '';
-    const sysDiv = document.createElement('div');
-    sysDiv.className = 'item' + (state.activeKey === 'system' ? ' active' : '');
-    sysDiv.innerHTML = `
-      <div class="item-main">
-          <div class="item-title">听到的话与动态</div>
-          <div class="item-sub">全部来话 · 邀请 · 系统提示</div>
-      </div>
-      ${sysUnread > 0 ? `<span class="unread-badge">${sysUnread}</span>` : ''}`;
-    sysDiv.onclick = () => switchChannel('system');
+    sl.textContent = '';
+    const sysDiv = dom('div', {
+      className: 'item' + (state.activeKey === 'system' ? ' active' : ''),
+      onclick: () => switchChannel('system'),
+    }, [
+      dom('div', { className: 'item-main' }, [
+        dom('div', { className: 'item-title', textContent: '听到的话与动态' }),
+        dom('div', { className: 'item-sub', textContent: '全部来话 · 邀请 · 系统提示' }),
+      ]),
+      sysUnread > 0 && dom('span', { className: 'unread-badge', textContent: String(sysUnread) }),
+    ]);
     sl.appendChild(sysDiv);
 
     // Circles (live + departed kept in place so leaving a circle never yanks view away)
     const cl = document.getElementById('circleList');
-    cl.innerHTML = '';
+    cl.textContent = '';
     const circleArr = Array.from(state.knownCircles.values());
     if (circleArr.length === 0) {
-      cl.innerHTML = '<div class="empty-hint">尚未入桌。连上公民后点「+ 围桌」即可成圈。</div>';
+      cl.appendChild(dom('div', { className: 'empty-hint', textContent: '尚未入桌。连上公民后点「+ 围桌」即可成圈。' }));
     } else {
       for (const c of circleArr) {
         const cid = c.circle_id;
         const key = `circle:${cid}`;
         const u = badges.get(key) || 0;
-        const div = document.createElement('div');
-        div.className = 'item' +
-          (state.activeKey === key ? ' active' : '') +
-          (!c.alive ? ' offline' : '');
-        div.title = `完整圈号: ${cid}`;
-        div.innerHTML = `
-          <div class="item-main">
-            <div class="item-title">🪑 圆桌 <span class="id-tag">#${shortCid(cid)}</span></div>
-            <div class="item-sub">${c.alive ? `本地所见 · ${c.members} 人` : '已退出（只读）'}</div>
-          </div>
-          <div class="item-actions">
-            ${u > 0 ? `<span class="unread-badge">${u}</span>` : ''}
-            ${!c.alive ? `<button class="btn-xs" title="移除已退出圆桌" onclick="event.stopPropagation(); dismissOfflineCircle('${cid}')">×</button>` : ''}
-          </div>`;
-        div.onclick = () => switchChannel(key, { focusInput: c.alive });
+        const div = dom('div', {
+          className: 'item' + (state.activeKey === key ? ' active' : '') + (!c.alive ? ' offline' : ''),
+          title: `完整圈号: ${cid}`,
+          onclick: () => switchChannel(key, { focusInput: c.alive }),
+        }, [
+          dom('div', { className: 'item-main' }, [
+            dom('div', { className: 'item-title' }, [
+              '🪑 圆桌 ',
+              dom('span', { className: 'id-tag', textContent: `#${shortCid(cid)}` }),
+            ]),
+            dom('div', {
+              className: 'item-sub',
+              textContent: c.alive ? `本地所见 · ${c.members} 人` : '已退出（只读）',
+            }),
+          ]),
+          dom('div', { className: 'item-actions' }, [
+            u > 0 && dom('span', { className: 'unread-badge', textContent: String(u) }),
+            !c.alive && dom('button', {
+              className: 'btn-xs',
+              title: '移除已退出圆桌',
+              textContent: '×',
+              onclick: (e) => { e.stopPropagation(); dismissOfflineCircle(cid); },
+            }),
+          ]),
+        ]);
         cl.appendChild(div);
       }
     }
 
     // Peers (live + offline kept in place so disconnected DM is never yanked away)
     const pl = document.getElementById('peerList');
-    pl.innerHTML = '';
+    pl.textContent = '';
     const peerArr = Array.from(state.knownPeers.values()).sort((a, b) => a.id - b.id);
     if (peerArr.length === 0) {
-      pl.innerHTML = '<div class="empty-hint">暂无直连线。点「+ 拨号」或把你的地址发给其他公民。</div>';
+      pl.appendChild(dom('div', { className: 'empty-hint', textContent: '暂无直连线。点「+ 拨号」或把你的地址发给其他公民。' }));
     } else {
       for (const p of peerArr) {
         const key = `dm:${p.id}`;
         const u = badges.get(key) || 0;
-        const div = document.createElement('div');
-        div.className = 'item' +
-          (state.activeKey === key ? ' active' : '') +
-          (!p.connected ? ' offline' : '');
-        div.innerHTML = `
-          <div class="item-main">
-            <div class="item-title">
-              <span>${p.connected ? '👤' : '🔌'} ${escapeHtml(p.name)}</span>
-              <span class="id-tag">#${p.id}</span>
-            </div>
-            <div class="item-sub">${p.connected ? `收文件: ${p.receive_policy}` : '已断开（只读）'}</div>
-          </div>
-          <div class="item-actions">
-            ${u > 0 ? `<span class="unread-badge">${u}</span>` : ''}
-          ${p.connected && st.circles.length ? `<button class="btn-xs" title="邀请对方到最近开桌或入座的桌子" onclick="event.stopPropagation(); doBring(${p.id})">邀请</button>` : ''}
-            ${p.connected ? `<button class="btn-xs" title="切换收文件态度" onclick="event.stopPropagation(); cycleReceive(${p.id}, '${p.receive_policy}')">${p.receive_policy}</button>` : `<button class="btn-xs" title="移除已断开会话" onclick="event.stopPropagation(); dismissOfflinePeer(${p.id})">×</button>`}
-          </div>`;
-        div.onclick = () => switchChannel(key, { focusInput: p.connected });
+        const div = dom('div', {
+          className: 'item' + (state.activeKey === key ? ' active' : '') + (!p.connected ? ' offline' : ''),
+          onclick: () => switchChannel(key, { focusInput: p.connected }),
+        }, [
+          dom('div', { className: 'item-main' }, [
+            dom('div', { className: 'item-title' }, [
+              dom('span', { textContent: `${p.connected ? '👤' : '🔌'} ${p.name}` }),
+              dom('span', { className: 'id-tag', textContent: `#${p.id}` }),
+            ]),
+            dom('div', {
+              className: 'item-sub',
+              textContent: p.connected ? `收文件: ${p.receive_policy}` : '已断开（只读）',
+            }),
+          ]),
+          dom('div', { className: 'item-actions' }, [
+            u > 0 && dom('span', { className: 'unread-badge', textContent: String(u) }),
+            p.connected && st.circles.length > 0 && dom('button', {
+              className: 'btn-xs',
+              title: '邀请对方到最近开桌或入座的桌子',
+              textContent: '邀请',
+              onclick: (e) => { e.stopPropagation(); doBring(p.id); },
+            }),
+            p.connected
+              ? dom('button', {
+                  className: 'btn-xs',
+                  title: '切换收文件态度',
+                  textContent: p.receive_policy,
+                  onclick: (e) => { e.stopPropagation(); cycleReceive(p.id, p.receive_policy); },
+                })
+              : dom('button', {
+                  className: 'btn-xs',
+                  title: '移除已断开会话',
+                  textContent: '×',
+                  onclick: (e) => { e.stopPropagation(); dismissOfflinePeer(p.id); },
+                }),
+          ]),
+        ]);
         pl.appendChild(div);
       }
     }
@@ -902,24 +945,47 @@
     }
 
     const banners = document.getElementById('banners');
-    banners.innerHTML = '';
+    banners.textContent = '';
     for (const offer of st.seat_offers) {
-      const b = document.createElement('div');
-      b.className = 'banner';
-      b.innerHTML = `
-        <span>🪑 <b>${escapeHtml(offer.from)}</b> 邀你入座（看座时有 ${escapeHtml(offer.table.join('、'))}）</span>
-        <button class="btn primary" onclick="doSit(${offer.offer_id})">选择入座名</button>`;
+      const b = dom('div', { className: 'banner' }, [
+        dom('span', null, [
+          '🪑 ',
+          dom('b', { textContent: String(offer.from) }),
+          ` 邀你入座（看座时有 ${offer.table.join('、')}）`,
+        ]),
+        dom('button', {
+          className: 'btn primary',
+          textContent: '选择入座名',
+          onclick: () => doSit(offer.offer_id),
+        }),
+      ]);
       banners.appendChild(b);
     }
     for (const f of (st.pending_files || [])) {
-      const b = document.createElement('div');
-      b.className = 'banner file';
-      b.innerHTML = `
-        <span>📎 <b>${escapeHtml(f.from)}</b> (#${f.id}) 想递给你 <b>${escapeHtml(f.name)}</b>（${humanSize(f.size)}）</span>
-        <div style="display:flex;gap:6px;">
-          <button class="btn primary" onclick="doFileYes(${f.id},${f.request_id})">收下 /yes</button>
-          <button class="btn danger" onclick="doFileNo(${f.id},${f.request_id})">婉拒 /no</button>
-        </div>`;
+      const actions = dom('div', null, [
+        dom('button', {
+          className: 'btn primary',
+          textContent: '收下 /yes',
+          onclick: () => doFileYes(f.id, f.request_id),
+        }),
+        dom('button', {
+          className: 'btn danger',
+          textContent: '婉拒 /no',
+          onclick: () => doFileNo(f.id, f.request_id),
+        }),
+      ]);
+      actions.style.display = 'flex';
+      actions.style.gap = '6px';
+      const b = dom('div', { className: 'banner file' }, [
+        dom('span', null, [
+          '📎 ',
+          dom('b', { textContent: String(f.from) }),
+          ` (#${f.id}) 想递给你 `,
+          dom('b', { textContent: String(f.name) }),
+          `（${humanSize(f.size)}）`,
+        ]),
+        actions,
+      ]);
       banners.appendChild(b);
     }
   }
@@ -931,13 +997,25 @@
 
     if (ev.kind === 'heard') {
       el.className = 'msg';
-      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">${escapeHtml(ev.name)}</span><span>经线路 #${ev.id} · ${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+      el.appendChild(dom('div', { className: 'msg-meta' }, [
+        dom('span', { className: 'msg-sender', textContent: String(ev.name) }),
+        dom('span', { textContent: `经线路 #${ev.id} · ${t}` }),
+      ]));
+      el.appendChild(dom('div', { textContent: String(ev.text) }));
     } else if (ev.kind === 'self_circle_spoke') {
       el.className = 'msg self';
-      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → 圆桌 #${shortCid(ev.circle_id)}</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+      el.appendChild(dom('div', { className: 'msg-meta' }, [
+        dom('span', { className: 'msg-sender', textContent: `我 → 圆桌 #${shortCid(ev.circle_id)}` }),
+        dom('span', { textContent: t }),
+      ]));
+      el.appendChild(dom('div', { textContent: String(ev.text) }));
     } else if (ev.kind === 'self_direct_spoke') {
       el.className = 'msg self';
-      el.innerHTML = `<div class="msg-meta"><span class="msg-sender">我 → ${escapeHtml(ev.peer_name)} (#${ev.peer_id})</span><span>${t}</span></div><div>${escapeHtml(ev.text)}</div>`;
+      el.appendChild(dom('div', { className: 'msg-meta' }, [
+        dom('span', { className: 'msg-sender', textContent: `我 → ${ev.peer_name} (#${ev.peer_id})` }),
+        dom('span', { textContent: t }),
+      ]));
+      el.appendChild(dom('div', { textContent: String(ev.text) }));
     } else {
       el.className = 'sys-msg';
       let txt = '';
@@ -983,7 +1061,7 @@
 
   function renderFeed() {
     const feed = document.getElementById('feed');
-    feed.innerHTML = '';
+    feed.textContent = '';
     const visible = state.allEvents.filter(env => visibleIn(env, state.activeKey));
     if (visible.length === 0) {
       const empty = document.createElement('div');
@@ -1187,15 +1265,17 @@
       const res = await api('/api/word' + q);
       if (state.activeKey !== target) return;
       const box = document.getElementById('wordContent');
-      box.innerHTML = '';
+      box.textContent = '';
       if (res.word.circle) {
-        box.innerHTML += `<div>本地圆桌 #${shortCid(parsed.id)}（${res.word.circle.members} 人）</div><div class="word-box">${escapeHtml(res.word.circle.word)}</div>`;
+        box.appendChild(dom('div', { textContent: `本地圆桌 #${shortCid(parsed.id)}（${res.word.circle.members} 人）` }));
+        box.appendChild(dom('div', { className: 'word-box', textContent: String(res.word.circle.word) }));
       }
       if (res.word.p2p) {
-        box.innerHTML += `<div>1:1 会话短词（与 ${escapeHtml(res.word.p2p.peer)}）：</div><div class="word-box">${escapeHtml(res.word.p2p.word)}</div>`;
+        box.appendChild(dom('div', { textContent: `1:1 会话短词（与 ${res.word.p2p.peer}）：` }));
+        box.appendChild(dom('div', { className: 'word-box', textContent: String(res.word.p2p.word) }));
       }
       if (!res.word.circle && !res.word.p2p) {
-        box.innerHTML = '<div>当前没有活跃的会话或圆桌。</div>';
+        box.appendChild(dom('div', { textContent: '当前没有活跃的会话或圆桌。' }));
       }
       document.getElementById('wordModal').classList.add('show');
     } catch (e) { toast('对词失败：' + e.message); }
